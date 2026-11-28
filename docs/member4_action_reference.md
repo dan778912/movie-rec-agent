@@ -241,6 +241,11 @@ A question that repeats the earlier "What is one of your favorite movies?" (`rep
 
 - **A9, strict parsing.** A checkpoint that wraps its JSON in fences or prose will send those users to the
   fallback. If that happens often, whether to relax parsing is a team decision, made before validation.
+  `python -m src.agent.raw_output_check` applies these rules to a file of raw outputs and counts, per
+  action, which rejected outputs only needed the wrapping removed.
+- **A8, repeated questions.** Member 1's training targets repeat the first question word for word in about
+  one second question in five. Under these rules such an output is `repeated_question`, so the user gets
+  the fallback.
 - **A3, retries.** The default is no retry. Raising it is one setting, but the evaluator requires every
   invalid attempt to be recorded either way.
 - **A5 and A6, pools.** At inference the pool is whatever the retriever returned (B3's 50, plus up to 50

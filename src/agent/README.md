@@ -43,6 +43,7 @@ there, not here.
 | `manifest.py` | The run-manifest fields the controller can supply: `agent_policy`, `fallback_trigger`, `controller_counts`, `manifest_episode` (A17; not the offline runner) |
 | `trace.py` | `to_trace_record` (the proposed `p2-trace-v1`) and `telemetry_record` (digests, config, retrieval log, grounding results) |
 | `example.py` | A runnable demonstration with stand-ins, `python -m src.agent.example` |
+| `raw_output_check.py` | Checks a checkpoint's raw outputs (Member 6's `run_p2_generation` file) with the controller's own parser; see below |
 
 ## How Member 3 calls it
 
@@ -108,8 +109,9 @@ sense are for the human audit. Details and limits: the A15 section of the decisi
 | Tests with test doubles (scripted model and retriever) | Passing: `tests/test_agent_*.py` |
 | Real model call, decoding settings, timeouts | Not started; needs Member 6's P2 checkpoint and Member 3's model wrapper |
 | Real retrieval | Not integrated; needs Member 3's interface |
-| Service B integration, full application | Not integrated |
-| Offline evaluation runner | **Not started; ownership is unconfirmed (A12)** |
+| Service B integration | Integrated by Member 3 (`member-3-service-b-retrieval`, at `211a274` of this module) |
+| Offline evaluation runner | Member 3's (A12), built on this module |
+| Raw checkpoint output check | Implemented (`raw_output_check.py`); rehearsed on Member 1's dev samples, waiting for Member 6's outputs |
 | Prompt chunking for long pools | Not started (A11) |
 | Whether clarification or wider retrieval improves recommendations | Not measured |
 
@@ -125,10 +127,26 @@ python -m src.agent.example
 ```
 
 ```bash
-python -m unittest tests.test_agent_state tests.test_agent_actions tests.test_agent_controller tests.test_agent_grounding tests.test_agent_decide tests.test_agent_action_reference tests.test_agent_manifest -v
+python -m unittest tests.test_agent_state tests.test_agent_actions tests.test_agent_controller tests.test_agent_grounding tests.test_agent_decide tests.test_agent_action_reference tests.test_agent_manifest tests.test_agent_explanation_fallback tests.test_agent_raw_output_check -v
 ```
 
 The tests need only the standard library. They read Member 1's committed
 `docs/p2_sample_examples.jsonl` to replay its example episode through the controller, comparing every
 prompt byte for byte with the one the model was trained on, and to check the grounding screen against
 the template explanations Member 1 trained on.
+
+## Check a checkpoint's raw outputs
+
+When Member 6 has generated raw outputs with `src.reranking.run_p2_generation`, check them against the
+samples they came from:
+
+```bash
+python -m src.agent.raw_output_check --raw p2_raw_outputs.jsonl --samples p2_samples_dev.jsonl --catalog data/processed/ml25m-global-v1/movie_documents.jsonl --output raw_check_report.json
+```
+
+Each output gets the verdict the controller would give it at inference, with the same reason code. The
+report adds, without changing any verdict: how many rejected outputs were only wrapped in a fence or
+other text (decision A9), which looked cut off, which IDs were missing or extra, the true/false split of
+the assess and evaluate decisions, latency percentiles, and with `--catalog` the grounding screen's
+results. The terminal shows a short table per action. Details and the first findings are in
+[member4_agent_decisions.md](../../docs/member4_agent_decisions.md#raw-output-checker-built-2026-11-27).

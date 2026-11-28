@@ -29,8 +29,8 @@ every trace carries the configuration it ran with (`label: "unratified-defaults"
 | A5 | Ranking length | The prompt asks the model to rank the whole pool (50–100). The contract's rank event is the 50 prediction IDs. | The model's output must be a permutation of the pool shown; the top `ranking_size` are kept. The full ranking's digest is in telemetry. Explained movies are `min(10, ranking_size)` because the shared validator requires exactly that. | `ranking_size` | Member 2 to confirm |
 | A6 | Rank step: does training on pools with injected held-out items transfer to retriever-only pools at inference? | Member 1's report documents the injection as deliberate supervision (up to 3 held-out positives and 2 dislikes added to the final pool; the committed example has 105 candidates where the retriever returned 100, and all 3 injected positives land in the explained top ten). At inference no such movies exist. Member 6 has replied (relayed 2026-11-19): inference compatibility is intended and will be tested before checkpoint selection; Member 1 confirmed on 2026-11-23 that nearly all ranking examples carry the injected items ([group updates](#group-updates-2026-11-23); [details](#a6-in-detail-what-is-known-after-member-6s-reply)). Whether the mismatch costs anything is still unmeasured. | Strict: a ranking must be a permutation of the pool shown, and `injected_movie_ids` is never emitted. A test replays Member 1's example and pins this. A question, not a defect claim. | none | Member 6 (testing on plain 100-movie pools); see [member4_team_review_note.md](member4_team_review_note.md) |
 | A7 | Retrieval interface and ownership | The model emits a free-text `query`. Member 3's interface does not exist yet. Unspecified: who removes duplicates, watched movies and over-cap results, and who updates the dynamic profile from clarification answers. | The caller receives `query` and `max_new`. The controller filters defensively (pool members, watched, duplicates, over-cap) and logs counts per retrieval. Answers go into the prompt's Clarifications block; `profile_text` is never edited. | none | Members 3 and 4 |
-| A8 | Repeated questions | The prompt says not to repeat. The protocol assigns the handling to Member 4. | A question matching an earlier one (ignoring case, punctuation, spacing) is an unusable output. | `reject_repeated_questions` | Member 4 proposes; Member 2 to acknowledge |
-| A9 | Strict versus lenient JSON | Training completions are one bare JSON object. No real P2 checkpoint output has been seen. | Strict (Member 1's `parse_action`): no code fences, no prose. Nothing is repaired silently. | none | Revisit with the measured invalid-output rate from the real checkpoint |
+| A8 | Repeated questions | The prompt says not to repeat. The protocol assigns the handling to Member 4. **But Member 1's training targets repeat the first question word for word in 210 of 1,112 second questions (dev: 21 of 93)**, found 2026-11-27 ([details](#raw-output-checker-built-2026-11-27)). | A question matching an earlier one (ignoring case, punctuation, spacing) is an unusable output. | `reject_repeated_questions` | Member 4 proposes after seeing real outputs; Members 1 and 2 to acknowledge |
+| A9 | Strict versus lenient JSON | Training completions are one bare JSON object. No real P2 checkpoint output has been seen. | Strict (Member 1's `parse_action`): no code fences, no prose. Nothing is repaired silently. `python3 -m src.agent.raw_output_check` measures, per action, how many rejected outputs only needed a fence or surrounding text removed. | none | Revisit with the measured invalid-output rate from the real checkpoint |
 | A10 | Live pause and resume | Service B is stateless. Service A resends `clarifications` (`{question, answer}`) on every call. The contract proposes envelope fields (`contract_version`, `request_id`, `decision_trace`) but names no error codes. | Two ways to continue are offered. `decide` rebuilds the state from the replayed clarifications: each counts as 2 control events against the cap, so the budget is not reset, and earlier events are not invented (replayed answers get `answer_source: "client_supplied"`). `resume` continues from a stored state and keeps its full event history. Both give the same recommendations in the example. A live trace is assembled across calls by Service A. | none | Members 3, 5, 2 |
 | A11 | Prompt length for 50–105 candidates (Member 1's D2) | About 4.6k tokens versus P1's 1,024. Options: longer training length, chunking, shorter lines. | Renders the full pool with the shared `p2-prompt-v1`. No chunking. Measured on the real 300 validation pools: see [the rehearsal](#real-data-rehearsal-stand-in-model). | none in this module: Service B's model client rejects an over-length prompt and `decide` records that as `model_error` ([details](#a11-in-detail-the-5120-token-proposal)) | Settled by measurement on 2026-11-24: Member 6's real-tokenizer audit verifies training at 6,656 and recommends serving at 6,144 in / 1,024 out, the same as Member 3's config ([tokenizer audit](#member-6s-tokenizer-audit-2026-11-24)); Members 4 and 6 for a changed renderer (it needs a new `PROMPT_VERSION` and regenerated samples) |
 | A12 | Who writes the offline runner (loops over the saved users, calls the controller and the answer simulator, writes prediction/trace/manifest files)? | Member 1 suggested it is Member 4's. The October work split does not list it. On 2026-11-23 Member 3's branch turned out to contain one ([group updates](#group-updates-2026-11-23)). | Not written here. The online `decide` entry point is a different thing and is included. | n/a | Member 3 wrote it and said on 2026-11-23 it owns the 300-user inference/export run with this controller; Member 2 keeps authoritative scoring and comparisons |
@@ -458,6 +458,55 @@ Also asked of Members 3 and 4: include the index version and evidence of the ind
   model call into the step's fallback (B3 order at an earlier step, catalog text at the explanation step), so a deadline that the model client enforces
   reaches the right fallback; how Member 3's runner enforces the cumulative deadline is the code read in consequence 2 above, not yet run.
 * The team's PR base, and Member 6's checkpoint, loader and first raw outputs.
+
+## Raw-output checker (built 2026-11-27)
+
+Member 3's team handoff (`member-3-service-b-retrieval` at `9bcdade`) lists one remaining Member 4 task: parser checks on raw P2
+output once a checkpoint exists. `src/agent/raw_output_check.py` does that, so it is ready before Member 6's first outputs arrive.
+
+```bash
+python3 -m src.agent.raw_output_check --raw p2_raw_outputs.jsonl --samples p2_samples_dev.jsonl \
+    --catalog data/processed/ml25m-global-v1/movie_documents.jsonl --output raw_check_report.json
+```
+
+* **Input.** The JSONL that Member 6's `src.reranking.run_p2_generation` writes (`sample_id`, `task`, `raw_output`, and when present
+  `valid`, `latency_ms`, `prompt_tokens`), joined by `sample_id` to the P2 samples it was generated from. `--catalog` is optional and
+  adds the grounding screen.
+* **Verdict.** Each output gets exactly the controller's verdict: the same `parse_model_output`, with the pool or top ten and the earlier
+  questions taken from the sample's state, and `reject_repeated_questions` from `AgentConfig`. Nothing is repaired.
+* **Diagnostics, which never change the verdict.** For `invalid_action`: is it a usable action inside a markdown fence or surrounded by
+  text (what relaxing A9 would recover), or JSON that was opened and never closed (a likely length cut-off). For `unbound_ids`: how many
+  shown IDs are missing or extra, or whether only the order is wrong. For valid assess and evaluate outputs: the true/false split and
+  agreement with the training target. With a catalog: the grounding screen's statuses for every valid explanation set (the population
+  for Member 2's audit, A15).
+* **Member 6's `valid` flag** checks the grammar and action name only, so it should disagree only on `unbound_ids` and
+  `repeated_question`; the report counts disagreements.
+* **Latency.** p50/p95/max of Member 6's per-call `latency_ms`. That is their generator on their hardware, not Service B's model
+  process, so it is a first indication for the per-call timeout, not the measurement Member 2 asked for.
+* **Output.** A JSON report (`p2-raw-output-check-v1`; inputs named by file name and SHA-256, no local paths; a 200-character preview
+  of each rejected output) and a short table on the terminal.
+
+**Rehearsal on Member 1's dev samples** (`p2_samples_dev.jsonl` from the v2 handoff, SHA-256 `e471065c…`; scratch only, no model):
+
+* 120 records chosen the way `run_p2_generation` chooses them (the first 20 per action), half left as the training completion and half
+  corrupted in known ways (fenced, prose around it, cut in half, wrong action, a dropped ranking ID, swapped explanations, a repeated
+  question). The report reproduced every planted code and diagnostic.
+* All 2,178 dev training completions: 2,157 valid. All 4,000 training explanations passed the grounding screen, so the screen raises
+  no false alarm on the text the model was trained to imitate. **The other 21 are training targets that the controller rejects as
+  `repeated_question`.**
+
+**Finding for A8: the training data repeats questions.** Member 1's labelling may choose the same question intent twice (for example
+two "a movie you liked" questions), and each question's wording is drawn from three templates
+(`question_for(intent, rng.randrange(3))`), so about a third of such pairs are word for word the same. In `p2_samples_train.jsonl`
+210 of the 1,112 second questions repeat the first (dev: 21 of 93, about 5% of the 400 dev episodes). Member 1's simulator answers the
+repeat with a new fact, so in training a repeated question is an informative action, chosen because it scored best. At inference the
+controller treats it as unusable and the user gets the B3 fallback.
+
+Options, none taken yet: (a) keep the rule, so no user ever sees a repeated question and those episodes fall back; (b) set
+`reject_repeated_questions: false` for the validation run, matching the training data, and declare it in the run's policy; (c) Member 1
+varies the wording of a repeated intent, which means regenerating the samples and retraining. The default stays `true`. The checker
+counts `repeated_question` per run, so the first real outputs will show whether the checkpoint learned it. I have not checked how
+Member 3's runner passes earlier questions to the simulator.
 
 ## Real-data rehearsal (stand-in model)
 
