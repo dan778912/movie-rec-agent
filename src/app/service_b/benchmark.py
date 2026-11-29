@@ -16,6 +16,7 @@ def main():
     p.add_argument("--manifest", required=True)
     p.add_argument("--documents", default="data/processed/ml25m-global-v1/movie_documents.jsonl")
     p.add_argument("--profiles", default="data/processed/ml25m-global-v1/validation_profiles.jsonl")
+    p.add_argument("--train-smoke-samples", help="Use profile text from verified training prompts")
     p.add_argument("--chroma-path", default="data/indexes/chroma")
     p.add_argument("--output", required=True)
     p.add_argument("--users", type=int, default=20)
@@ -31,9 +32,18 @@ def main():
     retriever = OnlineRetriever(chroma_client(args.chroma_path), args.manifest, args.documents, encoder)
     startup = (time.perf_counter() - started) * 1000
     profiles = []
-    with Path(args.profiles).open() as source:
+    profile_source = Path(args.train_smoke_samples or args.profiles)
+    with profile_source.open() as source:
         for line in source:
-            profiles.append(json.loads(line))
+            row = json.loads(line)
+            if args.train_smoke_samples:
+                if row.get("split") != "train":
+                    raise ValueError("--train-smoke-samples accepts training rows only")
+                row = {"user_id": row["sample_id"], "text": row["state"]["profile_text"],
+                       "history_movie_ids": []}
+                if any(item["text"] == row["text"] for item in profiles):
+                    continue
+            profiles.append(row)
             if len(profiles) == args.users:
                 break
     retriever.initial_pool(profile_text=profiles[0]["text"], clarifications=[],
@@ -55,9 +65,11 @@ def main():
     report = {"measurement_version": "service-b-retrieval-benchmark-v1", "hardware": platform.platform(),
         "processor": platform.machine(), "device": "cpu", "concurrency": 1,
         "scope": "Real MiniLM and Chroma retrieval only; no P2 checkpoint, no recommendation metrics",
-        "population": "First N canonical validation profiles in file order; not the official 300-user run",
+        "population": ("Unique profile text from verified training smoke prompts; no held-out targets"
+                       if args.train_smoke_samples else
+                       "First N canonical validation profiles in file order; not the official 300-user run"),
         "embedding": manifest["embedding"], "index_version": manifest["index_version"],
-        "index_manifest_sha256": file_hash(args.manifest), "profiles_sha256": file_hash(args.profiles),
+        "index_manifest_sha256": file_hash(args.manifest), "profiles_sha256": file_hash(profile_source),
         "catalog_count": manifest["count"], "startup_ms": startup, "warmup_calls": 1,
         "users": len(measurements), "measurements": measurements,
         "latency_ms": {key: {"p50": _percentile([r[key] for r in measurements], .5),

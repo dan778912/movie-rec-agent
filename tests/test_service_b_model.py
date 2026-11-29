@@ -3,7 +3,8 @@ import time
 import unittest
 from pathlib import Path
 
-from src.app.service_b.model import ProcessModel
+from src.agent.actions import AgentActionError, parse_model_output
+from src.app.service_b.model import ProcessModel, has_complete_json_object
 
 
 def stalled_worker(connection, settings):
@@ -25,6 +26,24 @@ def recoverable_worker(connection, settings):
 
 
 class ModelLoadingTest(unittest.TestCase):
+    def test_json_stop_condition_is_structural_not_action_validation(self):
+        self.assertTrue(has_complete_json_object('{"action":"assess_sufficiency","sufficient":true}'))
+        self.assertTrue(has_complete_json_object(
+            '  {"action":"test","payload":{"nested":[{"text":"braces } and { stay quoted"}]}}'))
+        self.assertFalse(has_complete_json_object('{"action":"rank_candidates","movie_ids":[1,2]'))
+        self.assertFalse(has_complete_json_object('[{"action":"assess_sufficiency"}]'))
+        self.assertFalse(has_complete_json_object('prose {"action":"assess_sufficiency"}'))
+
+        invalid = '{"action":"rank_candidates","movie_ids":[1,1]}'
+        self.assertTrue(has_complete_json_object(invalid))
+        with self.assertRaises(AgentActionError):
+            parse_model_output(invalid, "rank_candidates", pool_ids=[1, 2])
+
+        trailing = '{"action":"assess_sufficiency","sufficient":true} trailing'
+        self.assertTrue(has_complete_json_object(trailing))
+        with self.assertRaises(AgentActionError):
+            parse_model_output(trailing, "assess_sufficiency")
+
     @classmethod
     def setUpClass(cls):
         import torch
@@ -60,7 +79,13 @@ class ModelLoadingTest(unittest.TestCase):
         model = ProcessModel(self.settings)
         self.addCleanup(model.close)
         self.assertTrue(model.ready)
+        self.assertEqual(model.settings["stop_condition"], "first_complete_json_object")
+        self.assertEqual(model.settings["num_beams"], 1)
         self.assertIsInstance(model.generate("hello"), str)
+        self.assertEqual(model.last_call_metrics["input_tokens"], 1)
+        self.assertGreaterEqual(model.last_call_metrics["output_tokens"], 1)
+        self.assertGreater(model.last_call_metrics["worker_latency_ms"], 0)
+        self.assertIsNone(model.last_call_metrics["cuda_peak_memory_allocated_bytes"])
         with self.assertRaisesRegex(RuntimeError, "truncation is disabled"):
             model.generate("hello " * 12)
         self.assertTrue(model.ready)
@@ -72,6 +97,7 @@ class ModelLoadingTest(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             model.generate("hello")
         self.assertFalse(model.ready)
+        self.assertIsNone(model.last_call_metrics)
 
     def test_timeout_recovery_reloads_same_checkpoint_with_bounded_attempts(self):
         with tempfile.TemporaryDirectory() as tmp:

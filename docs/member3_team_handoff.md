@@ -9,9 +9,9 @@ Priyanka's controller. Member 2 retains authoritative scoring and comparisons.
 |---|---|---|
 | Member 1 | Your v2 ZIP passed all 14 supplied checksums. Seed IDs/text/prompt metadata match the current 21,333-movie index, so no rebuild is needed. Your simulator source is byte-identical to ours. | Simulator confirmation received; remaining full-policy freeze is coordinated with the team. |
 | Member 2 | Your November 24 first-validation policy is now reflected in the runtime template. Explanation-template sources/reasons are traced and counted separately; complete synthetic exports pass your validator. | Freeze checkpoint/index identity and GPU-measured deadlines before the 300-user export; authoritative scoring remains yours. |
-| Member 4 | Your `211a274` explanation-fallback implementation is integrated unchanged. Malformed output, wrong IDs and timeouts retain the valid ranking, with ten labelled catalog explanations. | Raw P2 output/parser checks when the actual checkpoint is available; no new interface implementation needed. |
+| Member 4 | Your `211a274` explanation-fallback implementation is integrated unchanged. Real raw P2 output/parser checks are recorded; a deadline-failure path retains the ranking and emits ten labelled catalog explanations with failed-call evidence. | No new interface implementation needed; official-run evidence remains pending. |
 | Member 5 | Existing `/decide` client compatibility passes. Optional signed continuation API returns full live traces. Original 300-user B3 JSONL received, hash-matched, and validated. | Adopt the v1 trace storage/continuation flow when agreed and run the full Service A/database/B integration. |
-| Member 6 | Your tokenizer audit and 6,144 / 1,024 serving limits are acknowledged. Single effective continued-P1 adapter loading is supported. | Actual P2 checkpoint shortlist, hashes/identity, loading example, training provenance, and raw action outputs. |
+| Member 6 | Your three shortlisted adapters, hashes, loading evidence, and raw diagnostic outputs were received. Service B now matches the first-complete-JSON stop condition. All candidates loaded on the RTX 3060 and ran all six actions with separate raw/parse/timing evidence. | Final selection still requires the three frozen 300-user system runs and authoritative scoring. |
 
 See `docs/member3_service_b_handoff.md` for exact commands, checkpoint directory
 layout, request formats, trace storage, measurements, and remaining limitations.
@@ -19,7 +19,8 @@ The template uses 6,144 input / 1,024 output tokens, confirmed by Member 6's rea
 tokenizer audit. Training uses 6,656 total tokens. Andrew confirmed budgets,
 zero retries, B3-order fallback, flagged grounding, and labelled template
 explanations after explanation failure. The 20-second model / 25-second episode
-or request deadlines remain provisional until the GPU smoke measurements.
+or request deadlines remain provisional: real GPU measurements show they are too
+short, but replacement values require agreement after benchmark review.
 Enable `agent.explanation_failure_policy: "template"` in an existing local real
 configuration; upstream's default is intentionally still `fail` for old callers.
 
@@ -31,7 +32,8 @@ remain incomplete and are not presented as valid P2 results.
 
 The pushed f66d683 implementation passed GitHub CI, including its CPU Docker build
 and container HTTP smoke. Current handoff/config updates still require their own
-post-push CI run. GPU latency and trained-P2 quality are not measured locally.
+post-push CI run. GPU integration latency is now measured locally; trained-P2
+recommendation quality is not, and no candidate has been selected.
 No teammates have been messaged by this implementation.
 
 Verified local inputs:

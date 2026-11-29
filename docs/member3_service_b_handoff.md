@@ -6,7 +6,7 @@ Run commands from `/Users/karunya/Documents/movie-rec-agent` (or your clone's ro
 This implements the Member 3 Phase 2 integration. It provides real Chroma retrieval,
 a Qwen/PEFT checkpoint host, Member 4 agent integration, a Service A-compatible API,
 an offline producer, measurements, and container configuration. It does not establish
-that P2 improves recommendation quality. No P2 weights are present locally, and
+that P2 improves recommendation quality. Candidate P2 weights are ignored local artifacts, and
 this Mac has no CUDA GPU. The original 300-user B3 JSONL has been received and
 verified. No official P2 run was performed.
 
@@ -145,9 +145,14 @@ models/p2-selected/
 The adapter's `base_model_name_or_path` must match configuration. Pin the base
 revision; the loader currently supports Member 6's Qwen2.5 architecture and PEFT
 format. It uses raw `p2-prompt-v1` prompts with no added chat-template wrapper,
-greedy generation, and no input truncation. The example now uses 6,144 input /
-1,024 output tokens, following Member 1's serving recommendation. Member 6 must
-still confirm compatibility with the delivered P2 checkpoint. The v2 handoff
+greedy one-beam generation, no input truncation, and stops when the decoded
+output first contains one syntactically complete JSON object. The raw decoded
+text is still passed unchanged to the strict action parser; the stop condition
+does not repair or accept an invalid action. This matches Member 6 commit
+`5fa403f96fd6b20923f745ee16d26780fcf28224` and is recorded as
+`first_complete_json_object` in model settings/runtime identity. The example now uses 6,144 input /
+1,024 output tokens, following Member 1's serving recommendation. All three
+delivered candidates loaded on the Windows GPU with this path. The v2 handoff
 reports a longest training record of 6,458 total tokens and proposes a 6,656-token
 training budget; Member 6's currently published 5,120-token training setting would
 reject over-length examples. Training length and serving limits are separate.
@@ -176,7 +181,7 @@ Before official inference obtain:
   `c388c0fd10bb895c1e0710ec10fa96a7d87785939f2498a5bf23533d18d000a9`).
   It passed the authoritative validator for all 300 frozen users. Test pools still
   need their separate handoff and authorization.
-- Member 6's P2 adapter/tokenizer, P1 identity, training-sample version, and loading settings.
+- A final selected Member 6 P2 adapter/tokenizer, plus P1 identity and training-sample version.
 - A team-approved policy: simulator, prompt length, budgets, invalid-output/grounding
   handling, fallback rule, timeouts, and checkpoint-selection procedure.
 - Test-specific authorization before any test inference.
@@ -309,7 +314,7 @@ HTTP question/recommendation flow and cancellation, a real tiny locally generate
 Qwen+LoRA checkpoint, process termination, complete simulated agent episodes,
 and the full export/receipt path against Member 2's validator. Scripted models and
 tiny random weights test plumbing, not trained-model recommendation quality.
-Final regression result: **214 tests passed**. A separate local Uvicorn HTTP smoke
+Current Windows regression result: **219 tests passed**. A separate local Uvicorn HTTP smoke
 passed the ask/answer/recommendation flow. A real Chroma 1.3.5 native HTTP-server
 smoke passed ingestion, query filtering, and the bounded-client configuration.
 Additional tests cover signed full-episode continuation, trace-bearing failures,
@@ -327,6 +332,28 @@ warmup, concurrency one, on this ARM Mac CPU. Initial search p50/p95 was
 **2.69 seconds** with cached model files. These are small-sample retrieval-only
 measurements, not GPU inference or end-to-end P2 latency. The generated JSON with
 all timings and source hashes is under `outputs/reports/member3-service-b/` locally.
+
+The 2026-11-28 RTX 3060 Laptop GPU smoke kept the three candidates separate and
+used only verified training prompts. All six action types generated for every
+candidate. Checkpoint 750's 100-candidate ranking completed but failed strict ID
+binding; checkpoints 1000 and 1250 reached the 1,024-token cap with incomplete
+ranking JSON. Each unchanged raw failure exercised the exact original-B3-order
+controller fallback. All three explanation outputs passed strict validation, so
+the successful paths did not substitute metadata explanations. A separate
+deadline-failure path retained its ranking, produced ten labelled metadata
+explanations, and preserved the failed-call evidence.
+
+Cached adapter startup was 22.4--22.9 seconds. For checkpoint 750, repeated warm
+100-candidate rankings took 134.9 and 139.4 seconds; repeated ten-explanation
+calls took 137.0 and 134.7 seconds. The successful real HTTP and complete offline
+training-profile episodes took 190.7 and 188.4 seconds respectively. Peak CUDA
+allocation was measured inside the inference subprocess at about 5.64 GiB; no
+quantization, CPU offload, prompt shortening, or smaller pool was used. The
+provisional 20-second call deadline interrupted a real call, and a 305-second
+total request deadline returned 504; benchmark-only configurations with explicit
+headroom are therefore stored beside the ignored candidates. These observations
+do not freeze serving timeouts or select a checkpoint. Raw outputs and the local
+report are under `outputs/reports/member3-service-b/member6-smoke-v1/`.
 
 ## Containers and team integration
 

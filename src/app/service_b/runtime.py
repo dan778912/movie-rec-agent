@@ -38,11 +38,17 @@ class Timed:
                     entry["raw_type"] = type(result).__name__
                     if isinstance(result, str):
                         entry["raw_sha256"] = hashlib.sha256(result.encode()).hexdigest()
+                    metrics = getattr(self.target, "last_call_metrics", None)
+                    if isinstance(metrics, dict):
+                        entry["worker_metrics"] = dict(metrics)
                 return result
             except Exception as error:
                 self.timed_out = self.timed_out or isinstance(error, TimeoutError)
                 if entry is not None:
                     entry.update(error_type=type(error).__name__, error_message=str(error))
+                    metrics = getattr(self.target, "last_call_metrics", None)
+                    if isinstance(metrics, dict):
+                        entry["worker_metrics"] = dict(metrics)
                 raise
             finally:
                 duration = time.perf_counter() - start
