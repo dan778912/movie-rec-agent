@@ -39,6 +39,7 @@ every trace carries the configuration it ran with (`label: "unratified-defaults"
 | A15 | Which claims and evidence count as grounded? | The work split names a "grounding check" without criteria. Member 2 has a human audit rubric; Member 1 has a checker for its own template explanations. | A deterministic screen, `src/agent/grounding.py`, of what is mechanically checkable (see below). It never says "supported": that is the human audit's word. | `grounding_policy` | Members 2 and 4: are these the agreed criteria? |
 | A16 | Adapter shapes between the controller and Service B | Member 3's branch `member-3-service-b-retrieval` now implements these interfaces ([group updates](#group-updates-2026-11-23)). | `ModelClient.generate(prompt)`, `Retriever.initial_pool(...)` / `search(...)`, a `catalog` mapping, and `decide` / `resume` returning a Service-A-shaped response plus the explicit state. Proposed in `src/agent/decide.py` and shown running in `src/agent/example.py`. Timeouts belong to the client. | n/a | Member 3 implemented them unchanged; no change requested |
 | A17 | Which fallback trigger codes do we declare, and what do the controller-derived manifest counts mean? | Member 2's proposed `p2-run-manifest-v1` wants per-user counts and a fallback trigger taken from a list the producer freezes. It does not say which codes. Its test fixture uses three examples: `timeout`, `invalid_action`, `loop_cap`. | `src/agent/manifest.py` proposes 11 codes, definitions of `invalid_action_count` and `loop_cap_hit`, and parser and explanation-policy version strings. Latency, cost, timeouts and answerability come from the caller. Details below. | constants in `manifest.py` | Member 2: accept or change the list and definitions |
+| **A18** | A ranking that is almost, but not exactly, the pool shown | **New, 2026-11-28.** Member 6's three shortlisted checkpoints almost never return an exact permutation: under the controller's rules 0/20 (step 750), 0/20 (1000) and 3/20 (1250) dev rankings are usable. Step 750 drops a few movies from the tail, step 1250 lists one twice, step 1000 repeats until the token limit. In 33 of the 34 parseable rankings the top 10 are shown, distinct movies ([details](#member-6s-checkpoints-through-the-checker-2026-11-28)). | Strict: any ranking that is not an exact permutation is `unbound_ids` and the user gets the B3 order, so the ranking step is almost always B3. No repair exists. | none yet | Member 2 (contract), with Members 4 and 6, **before the 300-user run** |
 
 ## A1 in detail: the two fallback rules
 
@@ -507,6 +508,56 @@ Options, none taken yet: (a) keep the rule, so no user ever sees a repeated ques
 varies the wording of a repeated intent, which means regenerating the samples and retraining. The default stays `true`. The checker
 counts `repeated_question` per run, so the first real outputs will show whether the checkpoint learned it. I have not checked how
 Member 3's runner passes earlier questions to the simulator.
+
+## Member 6's checkpoints through the checker (2026-11-28)
+
+Member 6's handoff `p2_member6_complete_handoff_v1.tar.gz` (SHA-256 `8738762a…0d149`, matches the group message; inner
+`SHA256SUMS.txt` matches for every file extracted) contains, per shortlisted checkpoint (steps 750, 1000, 1250), 120 raw outputs on
+Member 1's dev samples (20 per action; the samples file is `e471065c…`, the dev file in Member 1's v2 ZIP `18af124d…`) and 6 outputs on a
+retriever-only 100-candidate example. Only the evidence archive was unpacked, into scratch; the adapters were not. The checker ran with
+`--catalog` (`movie_documents.jsonl`) against those exact samples.
+
+**Usable outputs under the controller's rules** (dev, 20 per action):
+
+| Step | assess | ask | evaluate | retrieve | **rank** | explain | Member 6's strict count |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 750 | 20 | 19 | 20 | 20 | **0** | 20 | 116/120, ranking 16/20 |
+| 1000 | 20 | 18 | 20 | 20 | **0** | 20 | 101/120, ranking 1/20 |
+| 1250 | 20 | 20 | 20 | 20 | **3** | 20 | 106/120, ranking 6/20 |
+
+My grammar check agrees with Member 6's flag on all 360 outputs; the difference is the pool check, which Member 6's check does not do.
+On the 100-candidate example every checkpoint's ranking is unusable: step 750's (which Member 6 counted as valid) lists 97 movies, leaves
+out 4 shown ones and adds 1 that was not shown; steps 1000 and 1250 repeat IDs until the 1,024-token limit.
+
+**What the rankings get wrong** (dev): step 750 usually drops movies from the tail (1 to 18 of 53 to 105; 16 of its 19 parseable rankings,
+none invents a movie); step 1250 usually lists one movie twice (7) and otherwise drops one to five; step 1000 repeats until the token limit
+(18). Fences or text around the JSON never occur, so A9 does not matter for these checkpoints. **In 33 of the 34 parseable rankings the
+top 10 are shown, distinct movies**: the model's order is usable where the evaluation looks, and the strict rule discards it because of the tail.
+
+**Consequence.** With zero retries and the B3 fallback (Member 2's first-run policy), the ranking step returns the B3 order for nearly every
+user at every checkpoint. The 300-user run would then compare three checkpoints whose rankings are almost all B3, and NDCG@10 could not
+separate them. This is A18, and it should be settled before that run. Options, none built:
+
+* (a) keep the strict rule and report that the ranking step falls back for nearly everyone;
+* (b) a labelled ranking completion, like the explanation fallback: keep the model's order, drop repeats and movies not shown, then append
+  the shown movies it left out in B3 order; record the raw output, the counts dropped and appended, and a label, and count it separately from
+  the B3 fallback. It would make 19/20 (step 750), 2/20 (1000) and 13/20 (1250) dev rankings usable, and step 750's 100-candidate ranking;
+* (c) retrain or constrain decoding (Member 6), which takes time the schedule may not have.
+
+Option (b) changes Member 2's first-run policy and needs their acceptance and a version label; it is my proposal, not built.
+
+**Other results.**
+
+* **Repeated questions (A8):** 1 (step 750), 2 (1000) and 0 (1250) of 20 questions repeat the earlier one word for word, as the training data
+  predicted; each sends that user to the B3 fallback.
+* **Decisions:** steps 750 and 1000 answered `pool_sufficient: true` 20 of 20 times (the training targets say false 4 times), so on these
+  samples they never ask for wider retrieval; step 1250 asked 6 times.
+* **Grounding (flag only, nothing changed):** step 750 has 6 unsupported explanations in 3 of 20 sets (tags shown nowhere); steps
+  1000 and 1250 have none. `needs_review` (a genre or tag shown for the user's history but not for that movie) is 9 to 18 per 200.
+* **Latency (Member 6's generator on an A40, per call):** ranking p50/p95/max 12.8/26.9/41.2 s (750), 35.1/35.5/35.8 s (1000),
+  12.6/37.0/37.1 s (1250); explanation 22.1/26.2/27.4, 16.8/20.0/20.7, 17.9/21.3/21.5 s; every other action under 5 s. Ranking plus
+  explanation alone is about 30 to 60 s, so Member 3's development values (20 s per call, 25 s per episode) would time out most episodes.
+  These are not Service B's numbers; Member 3 still measures on their own GPU before anyone freezes deadlines.
 
 ## Real-data rehearsal (stand-in model)
 
