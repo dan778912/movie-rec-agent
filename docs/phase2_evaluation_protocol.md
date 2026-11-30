@@ -65,11 +65,13 @@ from the observed P1/B3 test outcomes. Preserve owner declarations and source
 hashes so this boundary can be audited.
 
 The frozen 500-user B3 prediction JSONL and P1 prediction JSONL are **not
-tracked in Git**. The [test archive](results/member2_p1_b3_test_500_v1/README.md)
-records their SHA-256 values (`44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1`
+tracked in Git**. Both have now been recovered under ignored local outputs;
+the B3 file was reproduced byte-for-byte from Member 5's original Discord
+test handoff. The [test archive](results/member2_p1_b3_test_500_v1/README.md)
+records their verified SHA-256 values (`44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1`
 for B3 and `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`
-for P1). Obtain these original files from team storage and verify their hashes
-before P2 trace validation or scoring. Archived aggregate reports alone cannot
+for P1). Confirm both hashes and paths in each final-run manifest before P2
+trace validation or scoring. Archived aggregate reports alone cannot
 check an individual user's starting pool or rescore a new paired comparison.
 The Phase 2 bootstrap/table code binds compared bundles to the same evaluator
 implementation SHA. Re-score the **original hash-verified B3 and P1 prediction
@@ -210,7 +212,7 @@ failures.
    versioned retrieval index and Service B; Member 4's agent/actions/traces;
    Member 6's loadable P2 checkpoint and generation settings; Member 5's
    Service A/DB/frontend integration. Freeze settings from validation results.
-4. **Final comparison ready:** Receive the original hash-verified B3/P1
+4. **Final comparison ready:** Use the recovered, hash-verified original B3/P1
    prediction files and re-score them under the same Phase 2 evaluator commit
    and configuration used for P2; preserve the historical P1/B3 reports.
    Receive P2 predictions, traces, run manifest, checkpoint/index identifiers,

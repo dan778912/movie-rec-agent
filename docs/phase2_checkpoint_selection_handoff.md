@@ -57,7 +57,7 @@ the train or dev split; its partial file is marked incomplete outside the repo,
 and the standard `data/processed/p2-v1/` path remains absent. This is a runtime
 observation, not a data-quality failure or a verified P2 sample handoff.
 
-For the historical 500-user comparison, the original B3 and P1 test JSONLs are also outside Git; the [test receipt](results/member2_test_500_v1/README.md) records their hashes. Do not substitute an archived score or a regenerated pool without creating a separately identified run.
+For the historical 500-user comparison, the original B3 and P1 test JSONLs are outside Git but now available under ignored local outputs. The ordered B3 file was reproduced exactly from Member 5's original test ZIP and matches the [test receipt](results/member2_test_500_v1/README.md) hash. Do not substitute an archived score or a differently hashed regenerated pool without creating a separately identified run.
 
 ## Validation and acceptance
 
@@ -77,7 +77,7 @@ The run manifest must report checkpoint and index identities, action/error/fallb
 | Member | Concrete request |
 |---|---|
 | 1 | Hand the verified v2 ZIP to Member 6; provide any additional source-generation evidence needed for final data-quality review. |
-| 5 | Retrieve the original 500-user B3 test prediction JSONL from team storage if controlled test reruns are planned. The 300-user B3 pool has arrived. |
+| 5 | The original ordered 500-user B3 test JSONL is recovered at ignored `outputs/predictions/prepared/b3_test_500_v1/predictions.jsonl`; it matches the archived hash and passes 500/500 structural validation. Preserve this file for controlled test runs. The 300-user B3 pool is separately available. |
 | 6 | The original P1 validation JSONL and corrected untuned export have arrived and been scored. The original 500-user P1 test JSONL has also been saved locally and verified against SHA-256 `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634` with 500 unique users; it remains unscored until the test freeze. The three-adapter P2 package has been announced in shared Drive but has not yet been independently verified here. |
 | 3 and 4 | Freeze the real Service B/index and agent/simulator/prompt/action policy, then export one P2 prediction, trace, and run-manifest record per validation user with measured calls, failures, and latency. |
 | 1, 2, 3, 4, and 6 | Review and record the checkpoint-selection rule, operational caps, fallback/timeout settings, and any numeric acceptance thresholds before final-test inference. |

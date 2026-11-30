@@ -24,7 +24,7 @@ This checkout now writes LF for `statistics.json` and `manifest.json` on
 Windows, too; the reproduced manifest SHA-256 is
 `f2e137ff374a8cfc02348cb42d04d9a04c9a1769685a7eccc21933383a500b5a`.
 
-## Frozen B3: original export preferred
+## Frozen B3: original source recovered
 
 The earlier scorer read
 `outputs/predictions/prepared/b3_test_500_v1/predictions.jsonl`, with SHA-256
@@ -33,9 +33,28 @@ The [preparation record](results/member2_test_500_v1/preparation/preparation.jso
 identifies its source as Member 5's full 3,779-user L6 test candidate file,
 `test_candidates_top50.jsonl`, with SHA-256
 `45cd1b45d07bcf2c453a092261155889fd4029a39c9bc47aeccb7cb997653786`.
-The original full and selected files are not tracked in Git.
+On November 30, 2026, [Member 5's October 16 Discord attachment](https://discord.com/channels/1544775300351660062/1544775300817092680/1560789163630927983)
+`member5-test.zip` was recovered and verified against its archived SHA-256
+`d4ffad74eacf90d566e3d62513f6b52f3a389f7974407e20629488ed1d1f37dc`.
+The extracted 3,779-user source is saved at ignored
+`outputs/predictions/incoming/member5_test_2026/test_candidates_top50.jsonl`;
+its SHA-256 matches the value above. The original selected 500-user ordered B3
+file has been reproduced at ignored
+`outputs/predictions/prepared/b3_test_500_v1/predictions.jsonl`, with the exact
+archived SHA-256 and 500/500 structurally valid users. Neither file is tracked
+in Git. The reproduction command was:
 
-If those files cannot be retrieved, the producer code and pinned configuration
+```powershell
+python -m src.evaluation.prepare predictions --config configs/evaluation_test_frozen_v1.json --source outputs/predictions/incoming/member5_test_2026/test_candidates_top50.jsonl --method embedding --source-count 50 --source-users all --source-label member5-frozen-original-l6-test --expected-source-sha256 45cd1b45d07bcf2c453a092261155889fd4029a39c9bc47aeccb7cb997653786 --output-dir outputs/predictions/prepared/b3_test_500_v1
+```
+
+This preparation command reads `test_targets.csv` for consistency checks but
+does not compute metrics, change rankings, or perform model selection. An
+independent check using only the source candidate JSONL and saved 500 user IDs
+recreated the selected file byte-for-byte, establishing that its user selection
+and B3 order are label-blind. No new test scoring was run during recovery.
+
+If this archive is unavailable in another checkout, the producer code and pinned configuration
 are on `origin/member5-long-input-english-only`. Its
 [retrieval README](https://github.com/dan778912/movie-rec-agent/blob/cd80dbf/src/retrieval/README.md)
 documents Python 3.12, `requirements-embedding.txt`, and

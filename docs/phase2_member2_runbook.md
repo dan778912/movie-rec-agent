@@ -5,7 +5,7 @@
 ## Artifacts to obtain
 
 1. Reproduce the canonical `ml25m-global-v1` processed data with `python -m src.data.prepare` from the repository root. This downloads and verifies the official MovieLens 25M archive, builds the catalog/profiles/targets, and runs `src.data.verify`. The large files are Git-ignored. Check the resulting manifest and frozen hashes before scoring. Member 1 must separately supply the **Phase 2** sample/data-quality report and live catalog seed.
-2. The original 500-user B3 prediction JSONL and P1 prediction JSONL from team storage. Their historical SHA-256 digests are respectively `44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1` and `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`. The archived scored reports cannot replace these files for P2 pool validation or same-revision rescoring.
+2. The recovered original 500-user B3 prediction JSONL at ignored `outputs/predictions/prepared/b3_test_500_v1/predictions.jsonl` and P1 prediction JSONL under ignored `outputs/predictions/phase2_test/`. Their verified historical SHA-256 digests are respectively `44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1` and `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`. The archived scored reports cannot replace these files for P2 pool validation or same-revision rescoring.
 3. P2's prediction JSONL, `p2-trace-v1` JSONL, run manifest, checkpoint/index identifiers, simulator source/version, and latency/error records from Members 3, 4, and 6. A producer's file name is not evidence of its contents; verify its hash and validate every user.
 
 The saved 500-user popularity (B0) and BM25 (B2) prediction inputs have now

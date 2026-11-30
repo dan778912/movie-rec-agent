@@ -69,8 +69,8 @@ The evaluator receives a separate `--trace` JSONL and the frozen B3
 `--candidate-pool` prediction JSONL. There is exactly one trace record per
 expected user, matching the prediction `user_id` and `split`:
 
-For the 500-user test run, the original B3 JSONL must be handed off from team
-storage and match SHA-256
+For the 500-user test run, the original B3 JSONL has been recovered from Member
+5's test handoff under ignored local outputs and matches SHA-256
 `44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1`.
 The original P1 JSONL for the paired comparison must match
 `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`.

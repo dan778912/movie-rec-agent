@@ -6,7 +6,7 @@
 
 Use the same frozen users, targets, catalog, and cutoffs for B3, P1, and P2. Join the authoritative per-user evaluator outputs to each P2 prediction and execution trace by `(split, user_id)`. Preserve SHA-256 hashes of the original predictions, traces, B3 initial pools, expanded pools or index snapshot, checkpoint, and evaluation configuration. Missing or invalid users are run failures, not observations to drop.
 
-The original 500-user B3 and P1 prediction JSONLs are held in team storage rather than Git. Retrieve them, verify their archived hashes, and re-score them with the same Phase 2 evaluator and shared scoring configuration used for P2. The historical scored reports remain unchanged; their older evaluator source hashes prevent a direct paired comparison with a newly scored P2 bundle.
+The original 500-user B3 and P1 prediction JSONLs are available under ignored local outputs rather than Git. The B3 file was reproduced byte-for-byte from Member 5's original test ZIP and both files match their archived hashes. Record those hashes in the final run and re-score them with the same Phase 2 evaluator and shared scoring configuration used for P2. The historical scored reports remain unchanged; their older evaluator source hashes prevent a direct paired comparison with a newly scored P2 bundle.
 
 For development, use the fixed validation population. Run the final test analysis only after the P2 experiment settings and artifacts are frozen. Published P1/B3 test scores must not select or tune P2.
 
