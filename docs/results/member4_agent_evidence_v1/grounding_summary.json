@@ -1,0 +1,83 @@
+{
+  "by_checkpoint": {
+    "step1000": {
+      "explanation_sets_not_screened_invalid": {},
+      "explanation_sets_screened": 20,
+      "explanations": 200,
+      "problem_codes": {
+        "genre_not_listed_for_movie": 8,
+        "tag_not_listed_for_movie": 1
+      },
+      "sets_with_unsupported": 0,
+      "statuses": {
+        "needs_review": 9,
+        "passed_screen": 191
+      }
+    },
+    "step1250": {
+      "explanation_sets_not_screened_invalid": {},
+      "explanation_sets_screened": 20,
+      "explanations": 200,
+      "problem_codes": {
+        "genre_not_listed_for_movie": 10,
+        "tag_not_listed_for_movie": 4
+      },
+      "sets_with_unsupported": 0,
+      "statuses": {
+        "needs_review": 14,
+        "passed_screen": 186
+      }
+    },
+    "step750": {
+      "explanation_sets_not_screened_invalid": {},
+      "explanation_sets_screened": 20,
+      "explanations": 200,
+      "problem_codes": {
+        "genre_not_listed_for_movie": 7,
+        "tag_not_displayed": 6,
+        "tag_not_listed_for_movie": 22
+      },
+      "sets_with_unsupported": 3,
+      "statuses": {
+        "needs_review": 18,
+        "passed_screen": 176,
+        "unsupported": 6
+      }
+    }
+  },
+  "inputs": {
+    "catalog": {
+      "name": "movie_documents.jsonl",
+      "sha256": "db9b7487e0684264c128f9b41c8abe7bc23a9c2044128196265dcc1f401f2564"
+    },
+    "raw_outputs": {
+      "step1000": {
+        "name": "raw_actions_checkpoint_1000_20_per_task.jsonl",
+        "sha256": "9db2b47cd9806ec779b9b48f95052e35ba8abae181cbb589420fcb31dd509574"
+      },
+      "step1250": {
+        "name": "raw_actions_checkpoint_1250_20_per_task.jsonl",
+        "sha256": "2a7183eba33d08c536819ed73c2d06b12af30fb66ee57253e322462701044101"
+      },
+      "step750": {
+        "name": "raw_actions_checkpoint_750_20_per_task.jsonl",
+        "sha256": "8dd032101b5e8dcd196177f0b186a082e8e26f745eca2ab9fdacad9565cc4ac6"
+      }
+    },
+    "samples": {
+      "name": "p2_samples_dev.jsonl",
+      "sha256": "e471065cc3ea220cd2316484b546f0ad286bdb1020fe4ef1985f4f04ac5a14f8"
+    }
+  },
+  "note": "Screen statuses are triage annotations, not human grounding judgments (Member 2, 2026-11-30).",
+  "schema_version": "p2-grounding-evidence-v1",
+  "screen": "p2-grounding-screen-v1/flag",
+  "training_answers_baseline": {
+    "explanation_sets": 400,
+    "explanations": 4000,
+    "sets_with_unsupported": 0,
+    "statuses": {
+      "passed_screen": 4000
+    }
+  }
+}

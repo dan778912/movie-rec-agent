@@ -1,0 +1,91 @@
+{
+  "by_checkpoint": {
+    "step1000": {
+      "episodes_with_every_step_generated": 14,
+      "raw_outputs": {
+        "name": "raw_actions_checkpoint_1000_20_per_task.jsonl",
+        "sha256": "9db2b47cd9806ec779b9b48f95052e35ba8abae181cbb589420fcb31dd509574"
+      },
+      "shows": {
+        "decision_differs_from_training:assess_sufficiency": 9,
+        "direct_to_ranking": 5,
+        "fallback:invalid_action": 5
+      },
+      "stopped_at": {
+        "ask_clarification": 5,
+        "evaluate_candidates": 4,
+        "explain_recommendations": 5
+      }
+    },
+    "step1250": {
+      "episodes_with_every_step_generated": 14,
+      "raw_outputs": {
+        "name": "raw_actions_checkpoint_1250_20_per_task.jsonl",
+        "sha256": "2a7183eba33d08c536819ed73c2d06b12af30fb66ee57253e322462701044101"
+      },
+      "shows": {
+        "decision_differs_from_training:assess_sufficiency": 6,
+        "decision_differs_from_training:evaluate_candidates": 1,
+        "direct_to_ranking": 7,
+        "fallback:invalid_action": 5,
+        "model_ranking_accepted": 2
+      },
+      "stopped_at": {
+        "ask_clarification": 2,
+        "evaluate_candidates": 4,
+        "explain_recommendations": 7,
+        "rank_candidates": 1
+      }
+    },
+    "step750": {
+      "episodes_with_every_step_generated": 14,
+      "raw_outputs": {
+        "name": "raw_actions_checkpoint_750_20_per_task.jsonl",
+        "sha256": "8dd032101b5e8dcd196177f0b186a082e8e26f745eca2ab9fdacad9565cc4ac6"
+      },
+      "shows": {
+        "decision_differs_from_training:assess_sufficiency": 7,
+        "direct_to_ranking": 7,
+        "fallback:unbound_ids": 7
+      },
+      "stopped_at": {
+        "ask_clarification": 3,
+        "evaluate_candidates": 4,
+        "explain_recommendations": 7
+      }
+    }
+  },
+  "config": {
+    "exhaustion_policy": "fallback_b3_order",
+    "explanation_failure_policy": "fail",
+    "grounding_policy": "flag",
+    "label": "unratified-defaults",
+    "max_clarifications": 2,
+    "max_control_events": 8,
+    "max_invalid_actions_per_step": 0,
+    "max_pool_size": 100,
+    "max_retrievals": 1,
+    "ranking_size": 50,
+    "reject_repeated_questions": true
+  },
+  "inputs": {
+    "catalog": {
+      "name": "movie_documents.jsonl",
+      "sha256": "db9b7487e0684264c128f9b41c8abe7bc23a9c2044128196265dcc1f401f2564"
+    },
+    "episodes": {
+      "name": "p2_episodes_dev.jsonl",
+      "sha256": "af11576e285a140727a929c413c5846357ff03fbb0621376cf145b2b91239bc5"
+    },
+    "samples": {
+      "name": "p2_samples_dev.jsonl",
+      "sha256": "e471065cc3ea220cd2316484b546f0ad286bdb1020fe4ef1985f4f04ac5a14f8"
+    }
+  },
+  "schema_version": "p2-replay-evidence-v1",
+  "substitutions": [
+    "simulator answers and search results are replayed from Member 1's training episodes",
+    "the ranking step shows the training pool, which includes injected held-out movies (A6)",
+    "no model call is made; a step without a recorded output for its exact prompt ends the replay"
+  ]
+}

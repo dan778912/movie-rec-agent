@@ -593,6 +593,14 @@ different top ten. Complete real episodes exist only from Member 3's RTX 3060 sm
 **Not yet answered by Member 2:** A18 (ranking completion), the timeout rule, and the repeated-question rule (A8). The current message to
 the group puts all three forward for the freeze.
 
+**Interim evidence, built 2026-11-30** ([docs/results/member4_agent_evidence_v1](results/member4_agent_evidence_v1/README.md),
+`src/agent/evidence.py`). C4: the grounding screen on all 600 explanations the three checkpoints wrote: step 750 has 6 `unsupported`
+(invented or misquoted tags) in 3 of 20 sets, steps 1000 and 1250 none; `needs_review` 18, 9 and 14; Member 1's 4,000 training
+explanations all pass. C1/C2: 42 replays of fully generated dev episodes through the controller with the real outputs. They show the
+model's own assess and evaluate decisions, two accepted rankings (step 1250), and twelve real rankings rejected with the B3 fallback and
+its reason. No replay reaches a clarification or a search, because the model's decision differs from the training episode first (7, 9
+and 7 of 14 episodes), and none reaches the explanation step. Complete live traces still need Service B runs.
+
 ## Ranking root cause (2026-11-30)
 
 All 63 rank outputs (21 per checkpoint: 20 dev and 1 retriever-only), each compared with the pool its prompt showed and with Member 1's

@@ -44,6 +44,7 @@ there, not here.
 | `trace.py` | `to_trace_record` (the proposed `p2-trace-v1`) and `telemetry_record` (digests, config, retrieval log, grounding results) |
 | `example.py` | A runnable demonstration with stand-ins, `python -m src.agent.example` |
 | `raw_output_check.py` | Checks a checkpoint's raw outputs (Member 6's `run_p2_generation` file) with the controller's own parser; see below |
+| `evidence.py` | Acceptance evidence from those outputs: the grounding screen on every real explanation, and replays of Member 1's episodes through the controller ([results](../../docs/results/member4_agent_evidence_v1/README.md)) |
 
 ## How Member 3 calls it
 
