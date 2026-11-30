@@ -55,9 +55,8 @@ python -m src.evaluation.evaluate --config configs/evaluation_phase2_validation_
 python -m src.evaluation.bootstrap --baseline-dir outputs/reports/phase2_validation/b3_reproduced --challenger-dir outputs/reports/phase2_validation/qwen_base_reproduced --output-dir outputs/reports/phase2_validation/qwen_base_vs_b3_reproduced
 ```
 
-The original P1 validation prediction JSONL is still needed to rescore P1 with
-this exact config and evaluator. The [historical P1 report](../member2_validation_300_v1/p1_validation_v1/summary.json)
-uses an earlier evaluation version, so the strict paired comparison tool
-correctly rejects a direct comparison of the archived bundles. Do not report a
-P1-versus-untuned confidence interval as an authoritative current result until
-the original P1 predictions are recovered and rescored.
+The original P1 validation prediction JSONL was received on November 25, 2026,
+verified, and rescored with this config and evaluator. The
+[P1 versus untuned comparison](../member2_p1_qwen_validation_300_v1/README.md)
+is the current same-version report. This earlier archive remains unchanged as
+the receipt for the first two-file control run.

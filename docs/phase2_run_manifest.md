@@ -49,6 +49,36 @@ producer can catch misspellings before submitting a run.
 | `agent` | Nonempty `parser_version` and `explanation_policy_version`; `max_control_events: 8`, `max_serialized_events: 10`, positive `timeout_ms`, `fallback_source: "frozen_b3_order"`, and a nonempty unique list of `fallback_triggers` reason codes. |
 | `runtime` | Nonempty `hardware` and `measurement_version`, positive integer `concurrency`, and `latency_scope: "offline_episode_excludes_simulator_wait"`. Online `ask` and `recommend` request latency needs a separate report. |
 
+For the first 300-user validation run, Member 2 accepts the controller's
+`fallback_triggers` codes: `invalid_action`, `unexpected_action`, `unbound_ids`,
+`repeated_question`, `model_error`, `retrieval_error`,
+`retrieval_returned_no_new_candidates`, `clarification_budget_exhausted`,
+`retrieval_budget_exhausted`, `pool_size_cap_reached`, and
+`control_event_cap_reached`. Freeze this exact list in `policy.agent` before
+inference. A new producer reason needs a new declared code and policy digest;
+do not silently group it with an existing reason. `fallback_trigger` is null
+for a normal recommendation, including a valid ranking whose explanation was
+replaced with labelled catalog metadata. Count that explanation substitution
+separately using its trace `source` and the companion fallback summary.
+
+`invalid_action_count` counts model text that reached the strict parser but
+was rejected, including a rejected explanation subsequently replaced by
+catalog text. A model-call failure or timeout is a model call, not an invalid
+action. Set `timed_out` if any call or the episode deadline expired, even when
+the declared fallback completed the episode. Set `loop_cap_hit` when a
+question, retrieval, pool-size, or control-event limit stopped an unresolved
+decision; an empty retrieval alone is not a cap. These counts come from the
+complete state across clarification turns, or from the producer's sum of all
+turns, rather than a state rebuilt from only the last turn.
+
+`policy.agent.timeout_ms` is the **whole offline episode deadline**, excluding
+simulator wait, matching the current Service B offline runner. Freeze the
+separate model-call deadline in the service configuration and include that
+configuration's SHA-256 in the immutable run freeze bundle. The earlier
+20-second call and 25-second episode development values are not approved for
+the official export; choose measured limits with headroom on the target GPU
+before preparing a new freeze bundle.
+
 The receipt checks the *format* of checkpoint, index-manifest, and simulator
 identifiers and digests. It cannot verify their contents without the named
 artifacts or an owner loading/ingestion demonstration. The controlled P1

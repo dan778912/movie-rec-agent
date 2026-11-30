@@ -26,6 +26,17 @@ The command requires complete valid P2 records and trace coverage before it writ
 
 The CSV has one row per selected explanation. It copies the exact trace explanation; candidate title and genres from the versioned catalog; the exact movie-document text, genres, ordered genome tags, and ordered user tags; starting **visible** profile text; ordered clarification turns and stated answer sources; and initial/retrieved/final candidate-pool membership. The worksheet also includes a digest of each sampled movie-document record. It does **not** treat the answer-source string as proof that an answer used pre-cutoff history. The reviewer fills `claims_reviewed`, `catalog_or_document_evidence`, `profile_or_answer_evidence`, `unsupported_or_unverifiable_claims`, `grounding_label`, `reviewer`, `review_notes`, and `adjudication` in a **copy** of the CSV. Preserve the untouched package and its hashes.
 
+Member 4's deterministic screen may annotate explanations as `unsupported`,
+`insufficient_evidence`, `needs_review`, `no_checkable_claim`, or
+`passed_screen`. Member 2 accepts these as **triage annotations**, not human
+grounding judgments. Keep the fixed 30-user sample above unchanged, and review
+`passed_screen` rows as well as flagged rows; the screen can miss semantic
+claims. A separate targeted review of flagged rows is useful for failure
+examples, but its rates must not be pooled with the uniform sample. The screen
+result lives in producer telemetry, not the contract trace: join it to a
+worksheet row only with the exact user and recommended movie ID and record
+the telemetry file hash. Missing screen records are unknown, not passes.
+
 ## Reviewer rubric
 
 Read each explanation as a set of checkable claims. Record all concrete movie, genre, tag, rating, preference, or clarification claims in `claims_reviewed`. Check movie identity and title/genre claims against the exact catalog row; check tag claims against the versioned movie-document tags and text. A tag is evidence that the supplied retrieval document contained that descriptor, not proof of an objective fact about the film. Check claims about the user's likes or dislikes against the visible starting profile and clarification answers that preceded the final recommendation. The full watched-ID list is an exclusion control, not evidence of a preference or rating. The trace proves that an answer string was logged, not that its claimed source or timing is correct; consult the simulator provenance separately for that question.
