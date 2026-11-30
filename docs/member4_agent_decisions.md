@@ -559,6 +559,32 @@ Option (b) changes Member 2's first-run policy and needs their acceptance and a 
   explanation alone is about 30 to 60 s, so Member 3's development values (20 s per call, 25 s per episode) would time out most episodes.
   These are not Service B's numbers; Member 3 still measures on their own GPU before anyone freezes deadlines.
 
+## Member 3's GPU smoke (2026-11-28, `member-3-service-b-retrieval` at `7e684a3`)
+
+Member 3 ran all three adapters through Service B on an RTX 3060 laptop GPU (6 GB) and posted the timings to the group; the branch
+handoff records the details. `src/agent/` there is still identical to `211a274`.
+
+* **The same ranking failure, seen independently.** Step 750's 100-candidate ranking failed the pool check; steps 1000 and 1250 hit the
+  1,024-token cap. Each took the B3-order fallback, as the controller is meant to. All explanations were valid there.
+* **Timings on the 3060.** Ranking about 135 to 231 s, explanations 112 to 137 s, one complete offline episode about 188 s, adapter
+  start-up about 23 s. The 20 s call limit interrupted a real call. Member 3 estimates about 47 hours for the three 300-user runs on
+  that GPU and asked for someone with a faster GPU to run them. Member 6's A40 numbers above are about five to ten times faster per call.
+* **Service B now stops generation at the first complete JSON object**, matching Member 6's generator. The stop does not repair or accept
+  anything; the raw text still goes to the strict parser.
+
+**Timeouts (assigned to Member 4 by the protocol).** Real numbers now exist, and they depend almost entirely on the GPU, so a single
+number cannot be frozen before the run machine is known. My proposed rule, for Member 2 to accept:
+
+* per-call limit = 1.5 × the slowest call measured on the run GPU (in practice the ranking call);
+* whole-episode limit = 1.5 × the slowest measured episode on the longest path (2 questions and 1 retrieval);
+* both measured on the run GPU before the 300-user runs and recorded in the run config, so the manifest states them.
+
+For illustration only: on Member 6's A40 the slowest call seen is about 41 s (a 60 s call limit); on the 3060 about 231 s (about 350 s).
+A limit below the ranking time would make every episode a fallback, which wastes the run just as A18 does.
+
+**Order of work this implies.** Settle A18 (ranking completion or not) and the timeouts before anyone starts the three 300-user runs:
+as things stand, each run would spend hours generating rankings that the controller then discards for nearly every user.
+
 ## Real-data rehearsal (stand-in model)
 
 On 2026-11-19, after Member 6 shared the original ordered B3 validation pool (`validation_candidates_300.jsonl`,
