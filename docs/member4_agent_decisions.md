@@ -36,9 +36,9 @@ every trace carries the configuration it ran with (`label: "unratified-defaults"
 | A12 | Who writes the offline runner (loops over the saved users, calls the controller and the answer simulator, writes prediction/trace/manifest files)? | Member 1 suggested it is Member 4's. The October work split does not list it. On 2026-11-23 Member 3's branch turned out to contain one ([group updates](#group-updates-2026-11-23)). | Not written here. The online `decide` entry point is a different thing and is included. | n/a | Member 3 wrote it and said on 2026-11-23 it owns the 300-user inference/export run with this controller; Member 2 keeps authoritative scoring and comparisons |
 | A13 | Termination labels outside the contract | The proposed contract defines only `recommend` and `fallback`. | `budget_exhausted_rank` (under `rank_available_pool`) and `failed` are this module's own labels. See the A1 evidence. | n/a | Member 2, if A1 picks rank-available |
 | A14 | Validator coverage | Member 2's trace validator is on an unmerged branch. | The in-repo oracle is Member 1's `validate_episode`. A one-off cross-check against Member 2's validator at `9032fd1` is recorded below and was re-run after the grounding work with the same result. | n/a | Add a permanent test once the branches merge |
-| A15 | Which claims and evidence count as grounded? | The work split names a "grounding check" without criteria. Member 2 has a human audit rubric; Member 1 has a checker for its own template explanations. | A deterministic screen, `src/agent/grounding.py`, of what is mechanically checkable (see below). It never says "supported": that is the human audit's word. | `grounding_policy` | Members 2 and 4: are these the agreed criteria? |
+| A15 | Which claims and evidence count as grounded? | The work split names a "grounding check" without criteria. Member 2 has a human audit rubric; Member 1 has a checker for its own template explanations. | A deterministic screen, `src/agent/grounding.py`, of what is mechanically checkable (see below). It never says "supported": that is the human audit's word. | `grounding_policy` | **Settled 2026-11-30:** Member 2 accepts the screen's statuses as triage annotations, not human judgments ([update](#member-2s-update-2026-11-30-member2-phase2-at-f4576a3)) |
 | A16 | Adapter shapes between the controller and Service B | Member 3's branch `member-3-service-b-retrieval` now implements these interfaces ([group updates](#group-updates-2026-11-23)). | `ModelClient.generate(prompt)`, `Retriever.initial_pool(...)` / `search(...)`, a `catalog` mapping, and `decide` / `resume` returning a Service-A-shaped response plus the explicit state. Proposed in `src/agent/decide.py` and shown running in `src/agent/example.py`. Timeouts belong to the client. | n/a | Member 3 implemented them unchanged; no change requested |
-| A17 | Which fallback trigger codes do we declare, and what do the controller-derived manifest counts mean? | Member 2's proposed `p2-run-manifest-v1` wants per-user counts and a fallback trigger taken from a list the producer freezes. It does not say which codes. Its test fixture uses three examples: `timeout`, `invalid_action`, `loop_cap`. | `src/agent/manifest.py` proposes 11 codes, definitions of `invalid_action_count` and `loop_cap_hit`, and parser and explanation-policy version strings. Latency, cost, timeouts and answerability come from the caller. Details below. | constants in `manifest.py` | Member 2: accept or change the list and definitions |
+| A17 | Which fallback trigger codes do we declare, and what do the controller-derived manifest counts mean? | Member 2's proposed `p2-run-manifest-v1` wants per-user counts and a fallback trigger taken from a list the producer freezes. It does not say which codes. Its test fixture uses three examples: `timeout`, `invalid_action`, `loop_cap`. | `src/agent/manifest.py` proposes 11 codes, definitions of `invalid_action_count` and `loop_cap_hit`, and parser and explanation-policy version strings. Latency, cost, timeouts and answerability come from the caller. Details below. | constants in `manifest.py` | **Settled 2026-11-30:** Member 2 accepts the 11 codes exactly and the count definitions ([update](#member-2s-update-2026-11-30-member2-phase2-at-f4576a3)) |
 | **A18** | A ranking that is almost, but not exactly, the pool shown | **New, 2026-11-28.** Member 6's three shortlisted checkpoints almost never return an exact permutation: under the controller's rules 0/20 (step 750), 0/20 (1000) and 3/20 (1250) dev rankings are usable. Step 750 skips a few movies and closes the list early, step 1250 lists one twice or adds one at the end, step 1000 writes every movie and then does not stop ([root cause](#ranking-root-cause-2026-11-30)). In 33 of the 34 parseable rankings the top 10 are shown, distinct movies ([details](#member-6s-checkpoints-through-the-checker-2026-11-28)). | Strict: any ranking that is not an exact permutation is `unbound_ids` and the user gets the B3 order, so the ranking step is almost always B3. No repair exists. | none yet | Member 2 (contract), with Members 4 and 6, **before the 300-user run** |
 
 ## A1 in detail: the two fallback rules
@@ -559,6 +559,39 @@ Option (b) changes Member 2's first-run policy and needs their acceptance and a 
   12.6/37.0/37.1 s (1250); explanation 22.1/26.2/27.4, 16.8/20.0/20.7, 17.9/21.3/21.5 s; every other action under 5 s. Ranking plus
   explanation alone is about 30 to 60 s, so Member 3's development values (20 s per call, 25 s per episode) would time out most episodes.
   These are not Service B's numbers; Member 3 still measures on their own GPU before anyone freezes deadlines.
+
+## Member 2's update (2026-11-30, `member2-phase2` at `f4576a3`)
+
+Member 2 pushed the protocol, contract, evaluator, acceptance plans and the 300-user B3/P1/untuned-Qwen comparison, and asked everyone to
+review and freeze the protocol, simulator, action and fallback rules, measured timeouts and acceptance criteria before the final test.
+
+**Answered (in `docs/phase2_run_manifest.md` and `docs/phase2_grounding_audit.md`):**
+
+* **A17 settled.** The first validation run declares exactly the controller's 11 `fallback_triggers` codes. A new producer reason needs a
+  new declared code and policy digest. `fallback_trigger` is null for a normal recommendation, including one whose explanation was replaced
+  by catalog text. Their counting rules match `manifest.py`: a rejected model text is an invalid action (also when catalog text replaced
+  it), a model-call failure or timeout is a model call only, `timed_out` is set when any call or the episode deadline expired, and
+  `loop_cap_hit` when a limit stopped an unresolved decision.
+* **A15 settled.** The screen's five statuses are accepted as triage annotations, not human judgments. The human audit keeps its fixed
+  30-user sample (seed `20261002`) and reviews `passed_screen` rows too. Screen results live in telemetry and are joined to the worksheet by
+  user and movie ID with the telemetry file's hash; a missing screen record is unknown, not a pass.
+* **`policy.agent.timeout_ms` is the whole offline episode deadline** (excluding simulator wait), as I read it. The per-call deadline goes in
+  the service configuration, whose SHA-256 is in the freeze bundle. The 20 s and 25 s development values are not approved.
+
+**Asked of Member 4:** real trace examples covering clarification, wider retrieval, ranking, explanations and fallbacks, plus the
+grounding-check evidence. The acceptance checklist names Member 4 on C1 (trace shows the model's own `assess_sufficiency` and
+`evaluate_candidates` decisions apart from guards and fallbacks; a clarification, a direct recommendation, and `pool_sufficient: false` →
+retrieval → ranking over the larger pool), C2 (caps and safe failures, every fallback with its reason) and C4 (grounding checks with the
+human audit).
+
+**What can be real today, and what cannot.** Member 6's outputs cover 14 complete dev episodes per checkpoint (direct, one or two questions,
+and question plus wider retrieval). They can be replayed through the controller up to the ranking step with real model decisions, but not
+through the explanation step: the explanation outputs were generated for the training answer's top ten, and the controller would ask about a
+different top ten. Complete real episodes exist only from Member 3's RTX 3060 smoke runs, which are not committed (the branch ignores
+`outputs/`). So complete real trace examples need those files, or the official runs, or running the model myself.
+
+**Not yet answered by Member 2:** A18 (ranking completion), the timeout rule, and the repeated-question rule (A8). The current message to
+the group puts all three forward for the freeze.
 
 ## Ranking root cause (2026-11-30)
 
