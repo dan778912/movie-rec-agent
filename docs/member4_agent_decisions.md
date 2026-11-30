@@ -39,7 +39,7 @@ every trace carries the configuration it ran with (`label: "unratified-defaults"
 | A15 | Which claims and evidence count as grounded? | The work split names a "grounding check" without criteria. Member 2 has a human audit rubric; Member 1 has a checker for its own template explanations. | A deterministic screen, `src/agent/grounding.py`, of what is mechanically checkable (see below). It never says "supported": that is the human audit's word. | `grounding_policy` | Members 2 and 4: are these the agreed criteria? |
 | A16 | Adapter shapes between the controller and Service B | Member 3's branch `member-3-service-b-retrieval` now implements these interfaces ([group updates](#group-updates-2026-11-23)). | `ModelClient.generate(prompt)`, `Retriever.initial_pool(...)` / `search(...)`, a `catalog` mapping, and `decide` / `resume` returning a Service-A-shaped response plus the explicit state. Proposed in `src/agent/decide.py` and shown running in `src/agent/example.py`. Timeouts belong to the client. | n/a | Member 3 implemented them unchanged; no change requested |
 | A17 | Which fallback trigger codes do we declare, and what do the controller-derived manifest counts mean? | Member 2's proposed `p2-run-manifest-v1` wants per-user counts and a fallback trigger taken from a list the producer freezes. It does not say which codes. Its test fixture uses three examples: `timeout`, `invalid_action`, `loop_cap`. | `src/agent/manifest.py` proposes 11 codes, definitions of `invalid_action_count` and `loop_cap_hit`, and parser and explanation-policy version strings. Latency, cost, timeouts and answerability come from the caller. Details below. | constants in `manifest.py` | Member 2: accept or change the list and definitions |
-| **A18** | A ranking that is almost, but not exactly, the pool shown | **New, 2026-11-28.** Member 6's three shortlisted checkpoints almost never return an exact permutation: under the controller's rules 0/20 (step 750), 0/20 (1000) and 3/20 (1250) dev rankings are usable. Step 750 drops a few movies from the tail, step 1250 lists one twice, step 1000 repeats until the token limit. In 33 of the 34 parseable rankings the top 10 are shown, distinct movies ([details](#member-6s-checkpoints-through-the-checker-2026-11-28)). | Strict: any ranking that is not an exact permutation is `unbound_ids` and the user gets the B3 order, so the ranking step is almost always B3. No repair exists. | none yet | Member 2 (contract), with Members 4 and 6, **before the 300-user run** |
+| **A18** | A ranking that is almost, but not exactly, the pool shown | **New, 2026-11-28.** Member 6's three shortlisted checkpoints almost never return an exact permutation: under the controller's rules 0/20 (step 750), 0/20 (1000) and 3/20 (1250) dev rankings are usable. Step 750 skips a few movies and closes the list early, step 1250 lists one twice or adds one at the end, step 1000 writes every movie and then does not stop ([root cause](#ranking-root-cause-2026-11-30)). In 33 of the 34 parseable rankings the top 10 are shown, distinct movies ([details](#member-6s-checkpoints-through-the-checker-2026-11-28)). | Strict: any ranking that is not an exact permutation is `unbound_ids` and the user gets the B3 order, so the ranking step is almost always B3. No repair exists. | none yet | Member 2 (contract), with Members 4 and 6, **before the 300-user run** |
 
 ## A1 in detail: the two fallback rules
 
@@ -529,10 +529,11 @@ My grammar check agrees with Member 6's flag on all 360 outputs; the difference 
 On the 100-candidate example every checkpoint's ranking is unusable: step 750's (which Member 6 counted as valid) lists 97 movies, leaves
 out 4 shown ones and adds 1 that was not shown; steps 1000 and 1250 repeat IDs until the 1,024-token limit.
 
-**What the rankings get wrong** (dev): step 750 usually drops movies from the tail (1 to 18 of 53 to 105; 16 of its 19 parseable rankings,
-none invents a movie); step 1250 usually lists one movie twice (7) and otherwise drops one to five; step 1000 repeats until the token limit
-(18). Fences or text around the JSON never occur, so A9 does not matter for these checkpoints. **In 33 of the 34 parseable rankings the
-top 10 are shown, distinct movies**: the model's order is usable where the evaluation looks, and the strict rule discards it because of the tail.
+**What the rankings get wrong** (dev): step 750 usually skips movies and closes the list early (1 to 18 of 53 to 105 missing; 16 of its
+19 parseable rankings, none invents a movie; corrected 2026-11-30: the skipped movies come from anywhere in the shown list, not only its end);
+step 1250 usually lists one movie twice (7) and otherwise misses one to five; step 1000 runs to the token limit (18). Fences or text around the
+JSON never occur, so A9 does not matter for these checkpoints. **In 33 of the 34 parseable rankings the top 10 are shown, distinct movies**:
+the model's order is usable where the evaluation looks, and the strict rule discards it because of mistakes further down.
 
 **Consequence.** With zero retries and the B3 fallback (Member 2's first-run policy), the ranking step returns the B3 order for nearly every
 user at every checkpoint. The 300-user run would then compare three checkpoints whose rankings are almost all B3, and NDCG@10 could not
@@ -558,6 +559,53 @@ Option (b) changes Member 2's first-run policy and needs their acceptance and a 
   12.6/37.0/37.1 s (1250); explanation 22.1/26.2/27.4, 16.8/20.0/20.7, 17.9/21.3/21.5 s; every other action under 5 s. Ranking plus
   explanation alone is about 30 to 60 s, so Member 3's development values (20 s per call, 25 s per episode) would time out most episodes.
   These are not Service B's numbers; Member 3 still measures on their own GPU before anyone freezes deadlines.
+
+## Ranking root cause (2026-11-30)
+
+All 63 rank outputs (21 per checkpoint: 20 dev and 1 retriever-only), each compared with the pool its prompt showed and with Member 1's
+training answer. Scratch analysis, no model run.
+
+**One underlying failure: the model does not keep track of which movies it has already written, so it does not know when the list is
+complete.** It shows up differently per checkpoint:
+
+| Step | Ends too early, having skipped movies | Repeats or adds a movie | Writes every movie, then never stops | Collapses into a short loop early | Exact |
+|---:|---:|---:|---:|---:|---:|
+| 750 | 17 | 3 | 0 | 1 | 0 |
+| 1000 | 1 | 1 | 16 | 3 | 0 |
+| 1250 | 3 | 8 | 1 | 6 | 3 |
+
+(Step 750's three repeats also miss 1 to 8 movies; steps 1000 and 1250's lists with a repeat or an added movie are otherwise complete.
+"Never stops" means at most one shown movie is missing when the model runs on past the end and is cut off at 1,024 tokens: 13 of step
+1000's 19 cut-offs contain every shown movie.)
+
+What the analysis rules out or confirms:
+
+* **Not look-alike IDs.** In the lists with a repeat, no repeated ID differs by one digit from (or is a reshuffle of) a missing one, so
+  digit-by-digit confusion is not the cause.
+* **Not only long lists.** 55-movie lists fail about as often as 105-movie ones; all three exact rankings are 53- or 54-movie lists.
+* **Not the training answers.** All 400 dev and 3,974 train answers are exact permutations of their pools.
+* **Where the error happens.** For step 1000 the first wrong ID is usually just past the last movie: the model fails to close the list.
+  Step 1250 mixes that with single repeats and early loops. Step 750 closes the list after 37 to 54 movies when 53 to 55 were shown, and
+  the skipped ones come from anywhere in it. Early loops (10 in all) start 4 to 25 IDs in and repeat a short cycle.
+* **The training answers are close to the prompt's order.** Member 1's answers keep a median 91% of the movies in the order the prompt lists
+  them (Kendall tau median 0.83 on dev); about a quarter are that order with 1 to 18 movies moved to the top. Their top 10 shares 6.3 of 10
+  with the prompt's first 10, and the model's top 10 shares about the same (5.5 to 6.3). So the model has learned "copy the shown list,
+  moving a few movies up": a long copying job of 50 to 105 IDs (about 300 to 700 tokens, since each ID is split into digits), where losing
+  count is the typical small-model failure.
+
+**Root fixes, from least to most change** (the controller's strict check stays as the safety net in every case):
+
+1. **Constrained generation** (Members 6 and 3): at each step only allow an ID that was shown and not yet written, and only allow the list
+   to close when every shown ID is written. Every ranking becomes an exact permutation by construction; no retraining. It fixes the
+   counting failure, not the model's taste.
+2. **Ask for less** (Members 1 and 6, retraining): since the answers are mostly the shown order with a few movies moved up, ask the model
+   for its top 10 or 20 only, or for short candidate numbers instead of long IDs; the rest is filled in shown order. Shorter output means
+   less counting and much faster calls. The prompt, training data and this parser change together.
+3. **Score instead of list** (Members 1, 6 and 4): score each movie and sort in code, using Member 1's existing scoring samples; a sorted
+   list cannot miss or repeat a movie. The rank step of the controller changes.
+4. **Select checkpoints by usable rankings as well as dev loss**: dev loss improved from step 750 to 1250 while usable rankings did not.
+
+The ranking completion (A18) remains the no-retraining repair for the runs already planned; option 1 is the root fix that needs no retraining.
 
 ## Member 3's GPU smoke (2026-11-28, `member-3-service-b-retrieval` at `7e684a3`)
 
