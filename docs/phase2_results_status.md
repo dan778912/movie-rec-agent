@@ -98,9 +98,13 @@ the joint results table.
 
 ## Inputs required for the final comparison
 
-1. Obtain the original frozen 500-user B3 and P1 prediction JSONL files from
-   team storage and verify SHA-256 `44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1`
-   and `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`, respectively.
+1. Obtain the original frozen 500-user B3 prediction JSONL from team storage
+   and verify SHA-256 `44ec13348849458fa58746e126369afc5fa0c2cf4bbd867bc732b83f412b93a1`.
+   The original P1 test JSONL is now saved locally under ignored
+   `outputs/predictions/phase2_test/` and matches SHA-256
+   `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634`;
+   it contains 500 unique test users and has not been scored or used for
+   checkpoint selection.
 2. Build the canonical processed dataset and catalog locally with
    `python -m src.data.prepare`, then verify its manifest against the frozen
    source hashes. Obtain the 500-user P2 prediction JSONL, complete

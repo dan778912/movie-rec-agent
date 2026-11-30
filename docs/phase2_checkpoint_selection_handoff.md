@@ -78,6 +78,6 @@ The run manifest must report checkpoint and index identities, action/error/fallb
 |---|---|
 | 1 | Hand the verified v2 ZIP to Member 6; provide any additional source-generation evidence needed for final data-quality review. |
 | 5 | Retrieve the original 500-user B3 test prediction JSONL from team storage if controlled test reruns are planned. The 300-user B3 pool has arrived. |
-| 6 | The original P1 validation JSONL and corrected untuned export have arrived and been scored. The original 500-user P1 test JSONL and three-adapter P2 package have been announced in shared Drive; preserve their hashes and provide any missing loader or run metadata after independent package verification. |
+| 6 | The original P1 validation JSONL and corrected untuned export have arrived and been scored. The original 500-user P1 test JSONL has also been saved locally and verified against SHA-256 `15d5d332f61224824f339bdd73275522dec71a93ae05d0a460f9bb7fb1412634` with 500 unique users; it remains unscored until the test freeze. The three-adapter P2 package has been announced in shared Drive but has not yet been independently verified here. |
 | 3 and 4 | Freeze the real Service B/index and agent/simulator/prompt/action policy, then export one P2 prediction, trace, and run-manifest record per validation user with measured calls, failures, and latency. |
 | 1, 2, 3, 4, and 6 | Review and record the checkpoint-selection rule, operational caps, fallback/timeout settings, and any numeric acceptance thresholds before final-test inference. |
