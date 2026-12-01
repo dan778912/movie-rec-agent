@@ -2,8 +2,18 @@
 
 This repository implements **Member 1** data preparation and **Member 5** embedding retrieval from the [team roadmap](Movie_Recommendation_Agent_Roadmap.md). The data pipeline uses Python 3.10+ standard library only. Embedding experiments use Python 3.12 (locked dependencies require >=3.12) and have separate dependencies in `requirements-embedding.txt`; see the [retrieval guide](src/retrieval/README.md). Windows needs the built-in `curl.exe` for data downloads.
 
-
 The [Member 5 long-input results report](docs/member5-long-input-results.md) compares frozen L6, chunked L6, and Qwen on validation data, with verified artifact provenance and reproduction commands.
+
+## Member 3 — Phase 2 Service B
+
+This branch adds Chroma ingestion/search, checkpoint hosting, Member 4's P2 agent
+integration, and an offline artifact producer. Start with
+[the Member 3 handoff](docs/member3_service_b_handoff.md). Real P2 inference still needs the
+trained checkpoint and a ratified team policy; mock mode is explicitly labelled. For a live,
+end-to-end demo of Service A talking to a real networked Service B over the real catalog
+(with a deterministic placeholder ranking model standing in for the not-yet-available GPU
+checkpoint), see
+[the Service A/B integration status](docs/member5-member3-service-b-integration-status.md).
 
 ## Team repository layout
 

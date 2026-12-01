@@ -15,3 +15,6 @@ __pycache__/
 src/app/.env
 src/app/frontend/node_modules/
 src/app/frontend/dist/
+.venv-service-b/
+/data/indexes/
+/configs/service_b_local.json
