@@ -91,8 +91,15 @@ def load_resources(config_path):
     if config["mode"] == "mock":
         from src.agent.example import CATALOG, DemoModel, DemoRetriever
         return Resources(DemoModel(), DemoRetriever(), CATALOG, AgentConfig(**config.get("agent", {})), config, "mock")
+    if config["mode"] == "local_real":
+        from .local_real import RealCatalogModel, RealRetriever
+        settings = config["local_real"]
+        retriever = RealRetriever(settings["documents"], settings["index_npz"],
+                                   pool_size=settings.get("pool_size", 50))
+        return Resources(RealCatalogModel(), retriever, retriever.catalog,
+                          AgentConfig(**config.get("agent", {})), config, "local_real")
     if config["mode"] != "real":
-        raise ValueError("mode must be real or mock")
+        raise ValueError("mode must be real, mock, or local_real")
     index = config["index"]
     manifest = json.loads(Path(index["manifest"]).read_text())
     encoder = SentenceEncoder(manifest["embedding"], device=index.get("device", "cpu"))
