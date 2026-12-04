@@ -21,6 +21,7 @@ from src.evaluation.validate import load_context, validate_predictions
 from src.profiles.agent_text import PROMPT_VERSION
 from src.retrieval.online import canonical, file_hash
 from .model import checkpoint_identity
+from .progress import PROGRESS_SCHEMA, ProgressStore, atomic_write
 from .runtime import Timed, load_resources
 from .simulator import load_simulator_metadata
 from .explanations import summarize_explanations
@@ -129,7 +130,7 @@ class FrozenRetriever:
 
 def run_episode(resources, profile, pool, facts, split, *, hourly_rate=0):
     """One complete episode; only controller work contributes to end-to-end latency."""
-    model = Timed(resources.model)
+    model = Timed(resources.model, capture_raw=True)
     retrieval = Timed(FrozenRetriever(pool, resources.retriever))
     elapsed, informative, noninformative = 0.0, 0, 0
     answers, questions, previous_state = [], [], None
@@ -216,6 +217,54 @@ def histories_for_simulator(paths, selected, split, profiles, catalog, raw=None)
     return facts
 
 
+def progress_identity(args, bundle, policy, hashes, selected, service, *, approval_sha256=None):
+    """Bind resumable work to every input that can change an exported episode."""
+    return {
+        "schema_version": PROGRESS_SCHEMA,
+        "run_id": args.run_id,
+        "run_status": "official" if not args.smoke else "provisional_validation",
+        "smoke_users": args.smoke,
+        "freeze_sha256": file_hash(args.freeze),
+        "approval_sha256": approval_sha256,
+        "policy_sha256": bundle["policy_sha256"],
+        "runtime_config_sha256": bundle["runtime_config_sha256"],
+        "source_snapshot_sha256": hashlib.sha256(canonical(bundle["source_snapshot"])).hexdigest(),
+        "checkpoint_files_sha256": hashlib.sha256(canonical(bundle["checkpoint_files"])).hexdigest(),
+        "source_sha256": hashes,
+        "selected_user_ids": list(selected),
+        "selected_user_ids_sha256": hashlib.sha256(canonical(list(selected))).hexdigest(),
+        "index_version": policy["retrieval"]["index_version"],
+        "runtime": {
+            "request_timeout_seconds": service["request_timeout_seconds"],
+            "call_timeout_seconds": service["model"]["call_timeout_seconds"],
+            "startup_timeout_seconds": service["model"]["startup_timeout_seconds"],
+            "max_worker_restarts": service["model"].get("max_worker_restarts"),
+            "concurrency": 1,
+        },
+        "hourly_rate": args.hourly_rate,
+    }
+
+
+def _write_aggregate(output, records):
+    completed = [record for record in records if record["status"] == "completed"]
+    failed = [record for record in records if record["status"] == "failed"]
+    predictions = [record["prediction"] for record in completed]
+    traces = [record["trace"] for record in completed]
+    episodes = [record["episode"] for record in completed]
+    failures = [record["failure"] for record in failed]
+    completed_evidence = {record["user_id"]: record["evidence"] for record in completed}
+    telemetry = [({"user_id": record["user_id"], **record["evidence"]}
+                  if record["status"] == "completed" else record["failure"])
+                 for record in records]
+    for name, rows in (("p2.jsonl", predictions), ("p2_trace.jsonl", traces),
+                       ("failures.jsonl", failures), ("telemetry.jsonl", telemetry)):
+        atomic_write(output / name, b"".join(canonical(row) for row in rows))
+    explanation_summary = summarize_explanations(traces, completed_evidence)
+    explanation_path = output / "explanation_fallback_summary.json"
+    atomic_write(explanation_path, explanation_summary)
+    return predictions, traces, episodes, failures, completed_evidence, explanation_summary, explanation_path
+
+
 def run(args):
     config, paths = source_paths(args.config, args.candidate_pool)
     bundle = json.loads(Path(args.freeze).read_text())
@@ -226,6 +275,7 @@ def run(args):
         raise ValueError("Runtime configuration or source code changed since freeze")
     hashes = verify_sources(config, paths)
     _validate_policy(policy, config, hashes)
+    approval_sha256 = None
     if not args.smoke:
         if not args.approval_record:
             raise ValueError("Official inference requires --approval-record from the team")
@@ -234,6 +284,7 @@ def run(args):
                 or approval.get("split") != config["split"] or not approval.get("approved_by")
                 or not approval.get("approved_at")):
             raise ValueError("Missing or mismatched dated team approval record")
+        approval_sha256 = file_hash(args.approval_record)
     elif config["split"] == "test":
         raise ValueError("Test inference requires explicit approval, including smoke runs")
     if not math.isfinite(args.hourly_rate) or args.hourly_rate < 0:
@@ -249,77 +300,117 @@ def run(args):
                 profiles[p["user_id"]] = p
     selected = sorted(context.expected_user_ids)
     if args.smoke:
+        if args.smoke > config["sample_size"]:
+            raise ValueError("--smoke cannot exceed the frozen population size")
         selected = selected[:args.smoke]
     output = Path(args.output_dir)
-    output.mkdir(parents=True, exist_ok=False)
-    resources = load_resources(args.service_config)
-    predictions, traces, episodes, failures = [], [], [], []
-    completed_evidence = {}
+    service = json.loads(Path(args.service_config).read_text())
+    identity = progress_identity(args, bundle, policy, hashes, selected, service,
+                                 approval_sha256=approval_sha256)
+    progress = ProgressStore(output, identity, resume=getattr(args, "resume", False))
+    resources = None
     try:
-        if resources.mode != "real":
-            raise ValueError("Offline production requires real model and retrieval")
-        if (resources.agent_config.to_dict() != bundle["agent_config"]
-                or resources.model.identity["files"] != bundle["checkpoint_files"]
-                or resources.retriever.index_version != policy["retrieval"]["index_version"]
-                or file_hash(resources.config["index"]["manifest"]) != policy["retrieval"]["index_manifest_sha256"]):
-            raise ValueError("Loaded resources disagree with freeze")
-        facts = histories_for_simulator(paths, selected, config["split"], profiles, resources.catalog,
-                                       resources.config.get("simulator_raw_dir"))
-        with (output / "telemetry.jsonl").open("wb") as audit:
-            for uid in selected:
+        existing = progress.records()
+        unexpected = set(existing) - set(selected)
+        if unexpected:
+            raise ValueError(f"Progress contains users outside the frozen population: {sorted(unexpected)}")
+        pending = [uid for uid in selected if uid not in existing]
+        if pending:
+            resources = load_resources(args.service_config)
+            if resources.mode != "real":
+                raise ValueError("Offline production requires real model and retrieval")
+            if (resources.agent_config.to_dict() != bundle["agent_config"]
+                    or resources.model.identity["files"] != bundle["checkpoint_files"]
+                    or resources.retriever.index_version != policy["retrieval"]["index_version"]
+                    or file_hash(resources.config["index"]["manifest"]) != policy["retrieval"]["index_manifest_sha256"]):
+                raise ValueError("Loaded resources disagree with freeze")
+            facts = histories_for_simulator(paths, selected, config["split"], profiles, resources.catalog,
+                                           resources.config.get("simulator_raw_dir"))
+            for uid in pending:
+                if not resources.ready:
+                    recovery_started = time.perf_counter()
+                    try:
+                        recovered = resources.model.recover()
+                        progress.event("worker_recovery", user_id=uid, recovered=recovered,
+                            latency_ms=(time.perf_counter() - recovery_started) * 1000,
+                            restart_count=resources.model.restart_count)
+                    except Exception as error:
+                        progress.event("worker_recovery_failed", user_id=uid,
+                            error=f"{type(error).__name__}: {error}")
+                        raise RuntimeError("Inference worker recovery failed; remaining users were not attempted") from error
+                progress.set_current_user(uid)
+                user_started = time.perf_counter()
                 try:
                     pred, trace, episode, evidence = run_episode(resources, profiles[uid],
                         [i["movie_id"] for i in pools[uid]["recommendations"]], facts[uid], config["split"],
                         hourly_rate=args.hourly_rate)
-                    predictions.append(pred); traces.append(trace); episodes.append(episode)
-                    completed_evidence[uid] = evidence
-                    audit.write(canonical({"user_id": uid, **evidence}))
                 except Exception as error:
                     failure = {"user_id": uid, "error": f"{type(error).__name__}: {error}",
                                "evidence": getattr(error, "evidence", None)}
-                    failures.append(failure)
-                    audit.write(canonical(failure))
-                audit.flush()
-    finally:
-        resources.close()
-    for name, rows in (("p2.jsonl", predictions), ("p2_trace.jsonl", traces), ("failures.jsonl", failures)):
-        (output / name).write_bytes(b"".join(canonical(r) for r in rows))
-    explanation_summary = summarize_explanations(traces, completed_evidence)
-    explanation_path = output / "explanation_fallback_summary.json"
-    explanation_path.write_bytes(canonical(explanation_summary))
-    result = {"status": "incomplete" if failures else ("smoke_only" if args.smoke else "awaiting_validation"),
-              "attempted_users": len(selected), "failed_users": len(failures),
+                    progress.commit_user({"user_id": uid, "status": "failed",
+                        "attempt_id": progress.attempt_id,
+                        "wall_latency_ms": (time.perf_counter() - user_started) * 1000,
+                        "failure": failure})
+                else:
+                    progress.commit_user({"user_id": uid, "status": "completed",
+                        "attempt_id": progress.attempt_id,
+                        "wall_latency_ms": (time.perf_counter() - user_started) * 1000,
+                        "prediction": pred, "trace": trace, "episode": episode, "evidence": evidence})
+        records_by_user = progress.records()
+        records = [records_by_user[uid] for uid in selected if uid in records_by_user]
+        predictions, traces, episodes, failures, completed_evidence, explanation_summary, explanation_path = (
+            _write_aggregate(output, records))
+        remaining = len(selected) - len(records)
+        status = ("incomplete" if failures or remaining else
+                  ("provisional_validation_complete" if args.smoke and len(selected) == config["sample_size"] else
+                   ("smoke_only" if args.smoke else "awaiting_validation")))
+        result = {"status": status, "official": not bool(args.smoke),
+              "intended_users": len(selected), "attempted_users": len(records),
+              "completed_users": len(predictions), "failed_users": len(failures), "remaining_users": remaining,
+              "ranking_fallback_users": explanation_summary["ranking_fallback_user_count"],
               "explanation_fallback_users": explanation_summary["catalog_metadata_fallback_user_count"],
+              "progress_schema": PROGRESS_SCHEMA,
               "cost_basis": {"hourly_rate_usd": args.hourly_rate, "scope": "measured episode work only; excludes loading and idle time"}}
-    (output / "status.json").write_bytes(canonical(result))
-    if failures:
-        raise RuntimeError("Incomplete run; failures retained. No valid official manifest was published.")
-    if args.smoke:
+        atomic_write(output / "status.json", result)
+        if failures or remaining:
+            progress.finish("incomplete", completed_users=len(predictions), failed_users=len(failures),
+                            remaining_users=remaining)
+            raise RuntimeError("Incomplete run; failures retained. No valid official manifest was published.")
+        if args.smoke:
+            progress.finish("provisional_complete", completed_users=len(predictions))
+            return result
+        trace_by_user = {t["user_id"]: t for t in traces}
+        receipt = {"schema_version": "p2-run-manifest-v1", "run_id": args.run_id,
+            "policy": policy, "policy_sha256": bundle["policy_sha256"],
+            "output_sha256": {"predictions": file_hash(output / "p2.jsonl"), "trace": file_hash(output / "p2_trace.jsonl")},
+            "episodes": episodes, "aggregate": _validate_episodes(episodes, trace_by_user, policy),
+            "owner_notes": "Estimated marginal episode compute cost; see status.json. "
+                "Full source snapshot is bound by the approval receipt. "
+                f"Explanation provenance/counts: explanation_fallback_summary.json SHA-256 {file_hash(explanation_path)}; "
+                f"catalog_metadata_fallback users: {explanation_summary['catalog_metadata_fallback_user_count']}. "
+                f"Per-call raw outputs/errors/digests: telemetry.jsonl SHA-256 {file_hash(output / 'telemetry.jsonl')}. "
+                "Durable per-user progress and interruption history are retained under progress/."}
+        candidate = output / "run_manifest.pending.json"
+        atomic_write(candidate, receipt)
+        report = validate_run_manifest(candidate, paths["config"], paths["candidate_pool"],
+                                       output / "p2.jsonl", output / "p2_trace.jsonl")
+        for key, path in paths.items():
+            if file_hash(path) != hashes[key]:
+                raise ValueError(f"Input changed during inference: {key}")
+        if source_snapshot() != bundle["source_snapshot"]:
+            raise ValueError("Source code changed during inference")
+        candidate.replace(output / "run_manifest.json")
+        atomic_write(output / "validation.json", report)
+        result["status"] = "validated"
+        atomic_write(output / "status.json", result)
+        progress.finish("validated", completed_users=len(predictions))
         return result
-    trace_by_user = {t["user_id"]: t for t in traces}
-    receipt = {"schema_version": "p2-run-manifest-v1", "run_id": args.run_id,
-        "policy": policy, "policy_sha256": bundle["policy_sha256"],
-        "output_sha256": {"predictions": file_hash(output / "p2.jsonl"), "trace": file_hash(output / "p2_trace.jsonl")},
-        "episodes": episodes, "aggregate": _validate_episodes(episodes, trace_by_user, policy),
-        "owner_notes": "Estimated marginal episode compute cost; see status.json. "
-            "Full source snapshot is bound by the approval receipt. "
-            f"Explanation provenance/counts: explanation_fallback_summary.json SHA-256 {file_hash(explanation_path)}; "
-            f"catalog_metadata_fallback users: {explanation_summary['catalog_metadata_fallback_user_count']}. "
-            f"Per-call errors/digests: telemetry.jsonl SHA-256 {file_hash(output / 'telemetry.jsonl')}."}
-    candidate = output / "run_manifest.pending.json"
-    candidate.write_bytes(canonical(receipt))
-    report = validate_run_manifest(candidate, paths["config"], paths["candidate_pool"],
-                                   output / "p2.jsonl", output / "p2_trace.jsonl")
-    for key, path in paths.items():
-        if file_hash(path) != hashes[key]:
-            raise ValueError(f"Input changed during inference: {key}")
-    if source_snapshot() != bundle["source_snapshot"]:
-        raise ValueError("Source code changed during inference")
-    candidate.rename(output / "run_manifest.json")
-    (output / "validation.json").write_bytes(canonical(report))
-    result["status"] = "validated"
-    (output / "status.json").write_bytes(canonical(result))
-    return result
+    except BaseException as error:
+        progress.finish("aborted", error=f"{type(error).__name__}: {error}")
+        raise
+    finally:
+        if resources is not None:
+            resources.close()
 
 
 def main():
@@ -343,6 +434,7 @@ def main():
             p.add_argument("--run-id", required=True)
             p.add_argument("--hourly-rate", type=float, required=True)
             p.add_argument("--smoke", type=int, default=0)
+            p.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if getattr(args, "smoke", 0) < 0:
         parser.error("--smoke must be nonnegative")

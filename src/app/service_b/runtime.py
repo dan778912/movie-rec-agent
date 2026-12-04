@@ -16,8 +16,9 @@ from .model import ProcessModel
 
 
 class Timed:
-    def __init__(self, target):
+    def __init__(self, target, *, capture_raw=False):
         self.target, self.seconds, self.calls, self.timed_out = target, 0.0, 0, False
+        self.capture_raw = capture_raw
         self.model_call_audit = []
 
     def __getattr__(self, name):
@@ -38,6 +39,8 @@ class Timed:
                     entry["raw_type"] = type(result).__name__
                     if isinstance(result, str):
                         entry["raw_sha256"] = hashlib.sha256(result.encode()).hexdigest()
+                        if self.capture_raw:
+                            entry["raw_text"] = result
                     metrics = getattr(self.target, "last_call_metrics", None)
                     if isinstance(metrics, dict):
                         entry["worker_metrics"] = dict(metrics)

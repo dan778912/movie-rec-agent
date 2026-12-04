@@ -241,6 +241,17 @@ For a nonofficial validation smoke, add `--smoke 3`; no approval receipt is need
 and no official run manifest is published. Test-split smoke is blocked. Select
 appropriate offline deadlines in a separate configuration before freezing.
 
+Long offline runs retain one atomically published record per attempted user under
+`progress/users/`. Resume an interrupted run by repeating the exact command with
+`--resume`. Resume verifies the freeze, candidate, full selected-user list, source
+and input hashes, runtime configuration, index, deadlines, approval status, and
+hourly rate before loading a model. Any mismatch is rejected. Completed and failed
+episodes are both terminal: they are aggregated again but are not silently retried.
+The attempt journal records the user active when a process stopped, and model-worker
+recovery is attempted only before a later, not-yet-attempted user within the existing
+bounded worker restart policy. A complete 300-user `--smoke 300` run is labelled
+`provisional_validation_complete`; it never publishes an official manifest.
+
 Outputs: `p2.jsonl`, `p2_trace.jsonl`, `telemetry.jsonl`, `failures.jsonl`,
 `explanation_fallback_summary.json`,
 `status.json`, and, only for a complete validated official export,

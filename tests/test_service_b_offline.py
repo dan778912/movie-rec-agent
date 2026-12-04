@@ -32,7 +32,16 @@ class OfflineProducerTest(unittest.TestCase):
         self.assertIn(file_hash(root / "export" / "telemetry.jsonl"), manifest["owner_notes"])
         self.assertEqual(manifest["aggregate"]["invalid_action_count"], 2)
 
-    def export_fixture(self, model=None, template=False):
+    def test_completed_resume_does_not_reload_model_or_duplicate_users(self):
+        root, args = self.export_fixture(return_args=True)
+        args.resume = True
+        with patch('src.app.service_b.offline.load_resources', side_effect=AssertionError("must not reload")):
+            result = run(args)
+        self.assertEqual(result["status"], "validated")
+        self.assertEqual(len((root / "export" / "p2.jsonl").read_text().splitlines()), 2)
+        self.assertEqual(len(list((root / "export" / "progress" / "users").glob("user-*.json"))), 2)
+
+    def export_fixture(self, model=None, template=False, return_args=False):
         # Reuse Member 2's synthetic input package and independent receipt validator.
         from tests import test_p2_run_manifest as fixtures
         helper = fixtures.P2RunManifestTest()
@@ -61,7 +70,8 @@ class OfflineProducerTest(unittest.TestCase):
         index = root / "index.json"
         index.write_text('{}')
         service = root / "service.json"
-        service.write_text('{}')
+        service.write_bytes(canonical({"request_timeout_seconds": 10, "model": {
+            "call_timeout_seconds": 2, "startup_timeout_seconds": 3, "max_worker_restarts": 2}}))
         policy = receipt["policy"]
         policy["source_sha256"].update(config=file_hash(config_path), dataset_manifest=file_hash(manifest_path),
             profiles=file_hash(profiles_path), users=file_hash(users_path))
@@ -94,7 +104,7 @@ class OfflineProducerTest(unittest.TestCase):
             result = run(args)
         self.assertEqual(result["status"], "validated")
         self.assertTrue((root / "export" / "run_manifest.json").exists())
-        return root
+        return (root, args) if return_args else root
 
     def test_complete_clarification_expansion_episode_passes_authoritative_validator(self):
         resources = Resources(ScriptedModel(ask=True, widen=True), ScriptedRetriever(), catalog(),
@@ -110,6 +120,7 @@ class OfflineProducerTest(unittest.TestCase):
         self.assertEqual(measurement["informative_answer_count"], 1)
         self.assertEqual(measurement["retrieval_call_count"], 1)
         self.assertGreater(measurement["latency_ms"]["end_to_end"], measurement["latency_ms"]["model"])
+        self.assertTrue(all("raw_text" in call for call in audit["model_call_audit"]))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "pred.jsonl").write_bytes(canonical(pred))
