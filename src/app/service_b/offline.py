@@ -202,7 +202,7 @@ def histories_for_simulator(paths, selected, split, profiles, catalog, raw=None)
     for name in files:
         if file_hash(data / name) != manifest["file_sha256"][name]:
             raise ValueError(f"History checksum mismatch: {name}")
-        with (data / name).open() as source:
+        with (data / name).open(encoding="utf-8", newline="") as source:
             for row in csv.DictReader(source):
                 uid = int(row["user_id"])
                 if uid in history:
@@ -293,7 +293,7 @@ def run(args):
     pools = validate_predictions(paths["candidate_pool"], context, method="embedding",
         required_count=config["candidate_pool_size"]).records
     profiles = {}
-    with paths["profiles"].open() as source:
+    with paths["profiles"].open(encoding="utf-8") as source:
         for line in source:
             p = json.loads(line)
             if p["user_id"] in context.expected_user_ids:

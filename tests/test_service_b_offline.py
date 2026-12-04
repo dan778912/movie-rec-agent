@@ -52,7 +52,9 @@ class OfflineProducerTest(unittest.TestCase):
         data = root / "data"
         shutil.copytree(fixtures.FIXTURES, data)
         profiles_path = data / "validation_profiles.jsonl"
-        profiles_path.write_bytes(b"".join(canonical({**json.loads(line), "text": "Comedy"})
+        # U+0081 encodes to a byte sequence that Windows cp1252 cannot decode;
+        # the producer must always read canonical profiles as UTF-8.
+        profiles_path.write_bytes(b"".join(canonical({**json.loads(line), "text": "Comedy \u0081"})
                                            for line in profiles_path.read_text().splitlines()))
         manifest_path = data / "manifest.json"
         manifest = json.loads(manifest_path.read_text())
