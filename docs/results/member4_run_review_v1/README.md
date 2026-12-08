@@ -54,6 +54,28 @@ need the targets, which are not in the handoff.
 The stop rule changes no movie the model chose. Whether these rankings beat B3 is unknown until Member 2 scores them. Accepted rankings
 at step 1250 share a median 8 of their top 10 movies with B3's top 10, so they change the top of the list a little.
 
+**Both rules are now built and switched off** (`AgentConfig.ranking_repair`, default `off`; `src/agent/ranking_repair.py`,
+2026-12-08). A run turns one on only if Member 2 accepts it. The counts above come from the same code the controller would use.
+
+### What-if ranking files (not in git)
+
+`--what-if-dir` writes, per checkpoint, the prediction file each setting would have produced from these recorded outputs:
+the controller's own repair applied to each rejected ranking, every other user copied unchanged. **They are what-if files for
+comparison, not an export:** explanations and traces were not regenerated, and neither rule is adopted. Each has 300 users with 50
+distinct movies from that user's final pool; no changed user ends up with B3's top 10.
+
+| File | Users changed | SHA-256 |
+|---|---:|---|
+| `step750.stop_rule.p2.jsonl` | 2 | `6e2b53a21a8fffee6df653a1dc8741d2b46e42f5e16d3aff574bdd5a64d13486` |
+| `step750.stop_rule_and_completion.p2.jsonl` | 173 | `dfa93797112e3ec61600d5d271402e6cf6e1346944b63502f0ac5edcaa6f4946` |
+| `step1000.stop_rule.p2.jsonl` | 152 | `1e42c5583ec86f43f4676437ba132a6c87e24d48487f5f04f4d0fe3259d7f73a` |
+| `step1000.stop_rule_and_completion.p2.jsonl` | 153 | `ca8384790c2c35bc9f6fe3f4bf79b60b76dec8fc15d5930f8b09eac975a02ac8` |
+| `step1250.stop_rule.p2.jsonl` | 140 | `5beec50d4c36a6c29561d86a9a43b781e000ebadfa890cd32c40aae40b1b05db` |
+| `step1250.stop_rule_and_completion.p2.jsonl` | 185 | `8be21d23fa1b28217cd278f8da9642da784bf5d4ad1c83c607534958f4a3c056` |
+
+Like Member 3's run outputs they stay outside git (about 0.7 MB each); the command below recreates them byte for byte from the ZIP.
+Member 2 can score them beside the as-run `p2.jsonl` to see what each rule would change before deciding.
+
 ## 3. Real trace examples (checklist C1, C2, C4)
 
 Each example is the lowest user ID with that path, from the checkpoint where the path is most common.
@@ -104,7 +126,7 @@ restarted model worker before the explanation call.
 ## Reproduce
 
 ```bash
-python -m src.agent.run_review --run step750=checkpoint-750 --run step1000=checkpoint-1000 --run step1250=checkpoint-1250 --output-dir OUT
+python -m src.agent.run_review --run step750=checkpoint-750 --run step1000=checkpoint-1000 --run step1250=checkpoint-1250 --output-dir OUT --what-if-dir WHAT_IF
 ```
 
 Run it from the repository root with the three run folders from the extracted ZIP.

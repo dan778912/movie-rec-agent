@@ -16,9 +16,14 @@ recorded verdict or a ranking.
 4. **Trace examples.** One real episode for each path in Member 2's acceptance checklist (C1 model-driven
    controls, C2 safe failures, C4 grounded explanations), taken from the run where that path is most common.
 
+With ``--what-if-dir`` it also writes, per run, the prediction file each repair setting would have produced
+(``<label>.stop_rule.p2.jsonl`` and ``<label>.stop_rule_and_completion.p2.jsonl``), using the controller's own repair
+code (:mod:`src.agent.ranking_repair`) on the recorded outputs. Only rankings change; explanations and traces are not
+regenerated, so these are what-if files for comparison, never an export.
+
 Usage::
 
-    python3 -m src.agent.run_review --run step750=DIR [--run step1000=DIR ...] --output-dir OUT
+    python3 -m src.agent.run_review --run step750=DIR [--run step1000=DIR ...] --output-dir OUT [--what-if-dir DIR]
 """
 
 from __future__ import annotations
@@ -26,14 +31,15 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import statistics
 import sys
 from collections import Counter
 from pathlib import Path
 
 from src.agent import raw_output_check as rc
+from src.agent import ranking_repair as rp
 from src.agent.actions import AgentActionError, parse_model_output
+from src.agent.config import EXPLAINED_MOVIES
 from src.agent.grounding import PASSED_SCREEN, UNSUPPORTED
 
 SCHEMA_VERSION = "p2-run-review-v1"
@@ -52,7 +58,7 @@ NOT_PARSEABLE = "not_parseable"
 NO_OUTPUT = "no_output"
 RANK_CLASSES = (ACCEPTED, COMPLETE_THEN_KEPT_GOING, NEAR_MISS, CUT_OFF_INCOMPLETE, NOT_PARSEABLE, NO_OUTPUT)
 
-_INT = re.compile(r"-?\d+")
+WHAT_IF_POLICIES = ("stop_rule", "stop_rule_and_completion")
 
 
 # --- inputs ---------------------------------------------------------------------------------
@@ -82,7 +88,8 @@ def load_run(directory: Path) -> tuple[dict[int, dict], dict]:
     episodes = {}
     for user_id in sorted(telemetry):
         ranking = [item["movie_id"] for item in sorted(predictions[user_id]["recommendations"], key=lambda item: item["rank"])]
-        episodes[user_id] = {"user_id": user_id, "telemetry": telemetry[user_id], "trace": traces[user_id], "ranking": ranking}
+        episodes[user_id] = {"user_id": user_id, "telemetry": telemetry[user_id], "trace": traces[user_id],
+                             "prediction": predictions[user_id], "ranking": ranking}
     return episodes, {name: rc._file_identity(path) for name, path in paths.items()}
 
 
@@ -150,33 +157,15 @@ def recheck(episode: dict, steps: list[dict]) -> list[dict]:
     return results
 
 
-def _written_ids(text: str) -> list[int]:
-    """Every integer after the ranking's opening bracket, also when the JSON was cut off."""
-    key = text.find('"movie_ids"')
-    start = text.find("[", key if key >= 0 else 0)
-    return [int(value) for value in _INT.findall(text[start:])] if start >= 0 else []
-
-
-def _complete_then_kept_going(written: list[int], pool: list[int]) -> bool:
-    prefix = written[: len(pool)]
-    return len(written) > len(pool) and len(set(prefix)) == len(pool) and set(prefix) == set(pool)
-
-
-def complete_ranking(model_ids: list[int], pool: list[int]) -> list[int]:
-    """A18 as proposed: keep the model's order, drop repeats and unshown movies, append the rest in pool order."""
-    shown, kept = set(pool), []
-    for movie_id in model_ids:
-        if movie_id in shown and movie_id not in kept:
-            kept.append(movie_id)
-    return kept + [movie_id for movie_id in pool if movie_id not in set(kept)]
-
-
-def ranking_diagnosis(step: dict, pool: list[int], max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS) -> dict:
-    """One class for a ranking step, plus what the two proposals would do with it (what-if only).
+def ranking_diagnosis(step: dict, pool: list[int], max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+                      min_kept: int = EXPLAINED_MOVIES) -> dict:
+    """One class for a ranking step, plus what the two repairs would do with it (what-if only), decided by the
+    controller's own repair code (:mod:`src.agent.ranking_repair`).
 
     ``complete_then_kept_going``: the first len(pool) IDs are an exact ordering of the shown pool, but the model
     went on writing. The stop rule (A19) would accept exactly that prefix, so no movie choice changes.
-    ``near_miss``: a well-formed list with missing, repeated or unshown IDs; ranking completion (A18) applies.
+    ``near_miss``: a well-formed list with missing, repeated or unshown IDs; ranking completion (A18) applies when the
+    model's list supplies at least ``min_kept`` shown movies (``completion``).
     ``cut_off_incomplete``: not closed (or stopped at the token cap) and not complete before that.
     """
     text = step["raw_text"]
@@ -188,9 +177,9 @@ def ranking_diagnosis(step: dict, pool: list[int], max_new_tokens: int = DEFAULT
     if step["recorded_valid"]:
         result["class"] = ACCEPTED
         return result
-    written = _written_ids(text)
-    result["ids_written"] = len(written)
-    if _complete_then_kept_going(written, pool):
+    written = rp.written_ids(text)
+    result["ids_written"] = None if written is None else len(written)
+    if rp.stop_rule(text, pool) is not None:
         result.update({"class": COMPLETE_THEN_KEPT_GOING, "stop_rule": True})
         return result
     try:
@@ -202,7 +191,7 @@ def ranking_diagnosis(step: dict, pool: list[int], max_new_tokens: int = DEFAULT
     if well_formed:
         counts, shown = Counter(ids), set(pool)
         result.update({
-            "class": NEAR_MISS, "completion": True, "given": len(ids),
+            "class": NEAR_MISS, "completion": rp.complete(text, pool, min_kept) is not None, "given": len(ids),
             "missing": sum(1 for movie_id in pool if movie_id not in counts),
             "repeated": sum(count - 1 for count in counts.values() if count > 1),
             "unshown": sum(1 for movie_id in counts if movie_id not in shown),
@@ -368,7 +357,9 @@ def review_run(label: str, episodes: dict[int, dict], max_new_tokens: int = DEFA
         tel = episode["telemetry"]["telemetry"]
         checked = recheck(episode, model_steps(episode))
         rank_steps = [s for s in checked if s["task"] == RANK]
-        diagnosis = ranking_diagnosis(rank_steps[-1], episode["trace"]["final_candidate_movie_ids"], max_new_tokens) if rank_steps else None
+        min_kept = min(EXPLAINED_MOVIES, tel["config"]["ranking_size"])
+        diagnosis = (ranking_diagnosis(rank_steps[-1], episode["trace"]["final_candidate_movie_ids"], max_new_tokens, min_kept)
+                     if rank_steps else None)
         tags = episode_tags(episode, checked, diagnosis["class"] if diagnosis else None)
         per_episode[user_id] = {"episode": episode, "checked": checked, "diagnosis": diagnosis, "tags": tags}
 
@@ -427,6 +418,7 @@ def review_run(label: str, episodes: dict[int, dict], max_new_tokens: int = DEFA
 
     accepted_now = classes[ACCEPTED]
     with_stop = accepted_now + classes[COMPLETE_THEN_KEPT_GOING]
+    completed = sum(1 for ep in per_episode.values() if ep["diagnosis"] and ep["diagnosis"]["completion"])
     summary = {
         "episodes": len(episodes),
         "parser_recheck": {"outputs_checked": checked_total, "calls_without_output": unchecked_total,
@@ -440,7 +432,7 @@ def review_run(label: str, episodes: dict[int, dict], max_new_tokens: int = DEFA
         "near_miss_with": dict(near_miss_parts),
         "what_if_model_rankings": {
             "note": "What-if counts from the recorded outputs, not results: neither rule is adopted (A18, A19).",
-            "now": accepted_now, "with_stop_rule": with_stop, "with_stop_rule_and_completion": with_stop + classes[NEAR_MISS]},
+            "now": accepted_now, "with_stop_rule": with_stop, "with_stop_rule_and_completion": with_stop + completed},
         "accepted_top10_shared_with_b3_top10": dict(sorted(overlap.items())),
         "grounding_model_explanations": dict(grounding.most_common()),
         "grounding_problem_codes": dict(problem_codes.most_common()),
@@ -468,11 +460,57 @@ def _labelled_dirs(values: list[str]) -> list[tuple[str, Path]]:
     return pairs
 
 
+def what_if_predictions(reviewed_run: dict, policy: str) -> tuple[list[dict], list[dict]]:
+    """The prediction records a run would have written with ``ranking_repair=policy``, and the users whose ranking
+    changed. Uses the controller's repair code on each recorded ranking the strict parser rejected; everything else
+    is copied unchanged. Scores follow the controller's rank surrogate (1.0, falling linearly)."""
+    records, changes = [], []
+    for user_id, ep in reviewed_run["episodes"].items():
+        episode = ep["episode"]
+        record = episode["prediction"]
+        rank_steps = [s for s in ep["checked"] if s["task"] == RANK]
+        step = rank_steps[-1] if rank_steps else None
+        if step is not None and not step["recorded_valid"] and step["raw_text"] is not None:
+            config = episode["telemetry"]["telemetry"]["config"]
+            size = config["ranking_size"]
+            repaired = rp.repair_ranking(step["raw_text"], episode["trace"]["final_candidate_movie_ids"], policy,
+                                         min(EXPLAINED_MOVIES, size))
+            if repaired is not None:
+                ranked = repaired[0][:size]
+                record = {**record, "recommendations": [
+                    {"movie_id": movie_id, "rank": index + 1, "score": round(1.0 - index / len(ranked), 6)}
+                    for index, movie_id in enumerate(ranked)]}
+                changes.append({"user_id": user_id, "repair": repaired[1]})
+        records.append(record)
+    return records, changes
+
+
+def write_what_if(reviewed: dict[str, dict], directory: Path) -> dict:
+    directory.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for label, result in reviewed.items():
+        for policy in WHAT_IF_POLICIES:
+            records, changes = what_if_predictions(result, policy)
+            path = directory / f"{label}.{policy}.p2.jsonl"
+            path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in records), encoding="utf-8")
+            files[path.name] = {**rc._file_identity(path), "run": label, "ranking_repair": policy,
+                                "changed_users": len(changes), "by_repair": dict(Counter(c["repair"] for c in changes)),
+                                "changed_user_ids": [c["user_id"] for c in changes]}
+    summary = {"schema_version": f"{SCHEMA_VERSION}/what-if",
+               "note": ("WHAT-IF, NOT AN EXPORT: rankings the controller would have used with ranking_repair switched on, "
+                        "from the recorded outputs of provisional runs. Explanations and traces were not regenerated. "
+                        "Neither repair is adopted (A19, A18)."),
+               "files": files}
+    _write_json(directory / "what_if_summary.json", summary)
+    return summary
+
+
 def _write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def run(runs: list[tuple[str, Path]], output_dir: Path, max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS) -> dict:
+def run(runs: list[tuple[str, Path]], output_dir: Path, max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+        what_if_dir: Path | None = None) -> dict:
     reviewed, inputs = {}, {}
     for label, directory in runs:
         episodes, inputs[label] = load_run(directory)
@@ -498,6 +536,8 @@ def run(runs: list[tuple[str, Path]], output_dir: Path, max_new_tokens: int = DE
         writer.writeheader()
         for result in reviewed.values():
             writer.writerows(result["flagged"])
+    if what_if_dir is not None:
+        write_what_if(reviewed, what_if_dir)
     return report
 
 
@@ -526,9 +566,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--max-new-tokens", type=int, default=DEFAULT_MAX_NEW_TOKENS,
                         help="the run's output-token limit, to recognise outputs that hit it")
+    parser.add_argument("--what-if-dir", type=Path,
+                        help="also write the prediction files each ranking repair would have produced (what-if only)")
     args = parser.parse_args(argv)
     try:
-        report = run(_labelled_dirs(args.run), args.output_dir, args.max_new_tokens)
+        report = run(_labelled_dirs(args.run), args.output_dir, args.max_new_tokens, args.what_if_dir)
     except rc.InputError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

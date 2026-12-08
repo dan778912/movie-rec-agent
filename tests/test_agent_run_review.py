@@ -102,12 +102,12 @@ SCENARIOS = {
 }
 
 
-def run_episode(user_id, overrides):
+def run_episode(user_id, overrides, config=CONFIG):
     model = ScriptedModel(**overrides)
     call = dict(model=model, retriever=example.DemoRetriever(), catalog=example.CATALOG)
     request = {"profile_text": example.PROFILE, "history_movie_ids": example.HISTORY, "clarifications": [],
                "user_id": user_id, "split": "validation"}
-    decision = decide(request, config=CONFIG, **call)
+    decision = decide(request, config=config, **call)
     while decision.response["action"] == "ask":
         decision = resume(decision.state, "I mostly enjoy Thriller movies.", "test_simulator", **call)
     state = decision.state
@@ -222,8 +222,16 @@ class RunReviewTest(unittest.TestCase):
         capped = rr.ranking_diagnosis(step('{"action": "rank_candidates", "movie_ids": [7, 5', tokens=1024), pool)
         self.assertTrue(capped["at_token_cap"])
 
-    def test_ranking_completion_keeps_model_order_then_pool_order(self):
-        self.assertEqual(rr.complete_ranking([3, 3, 9, 1], [1, 2, 3, 4]), [3, 1, 2, 4])
+    def test_what_if_rankings_equal_what_the_controller_does_with_the_repair_on(self):
+        for policy, changed in (("stop_rule", {3: "stop_rule"}), ("stop_rule_and_completion", {3: "stop_rule", 4: "completion"})):
+            with self.subTest(policy):
+                records, changes = rr.what_if_predictions(self.reviewed, policy)
+                self.assertEqual({c["user_id"]: c["repair"] for c in changes}, changed)
+                by_user = {r["user_id"]: r for r in records}
+                for user_id in by_user:
+                    live_config = AgentConfig(**{**CONFIG.to_dict(), "ranking_repair": policy})
+                    _, _, live = run_episode(user_id, SCENARIOS[user_id][1], live_config)
+                    self.assertEqual(by_user[user_id]["recommendations"], live["recommendations"], user_id)
 
     def test_reason_code(self):
         self.assertEqual(rr.reason_code("invalid_action:rank_candidates:unbound_ids"), "unbound_ids")
@@ -301,6 +309,17 @@ class RunReviewTest(unittest.TestCase):
             self.assertEqual(tuple(csv.DictReader(handle).fieldnames), rr.FLAGGED_COLUMNS)
         with redirect_stderr(io.StringIO()):
             self.assertEqual(rr.main(["--run", "no-equals-sign", "--output-dir", str(out)]), 2)
+
+    def test_cli_what_if_files_are_labelled(self):
+        what_if = self.base / "what_if"
+        with redirect_stdout(io.StringIO()):
+            rr.main(["--run", f"step={self.run_dir}", "--output-dir", str(self.base / "cli_out2"), "--what-if-dir", str(what_if)])
+        summary = json.loads((what_if / "what_if_summary.json").read_text(encoding="utf-8"))
+        self.assertIn("NOT AN EXPORT", summary["note"])
+        self.assertEqual(set(summary["files"]), {"step.stop_rule.p2.jsonl", "step.stop_rule_and_completion.p2.jsonl"})
+        self.assertEqual(summary["files"]["step.stop_rule.p2.jsonl"]["changed_user_ids"], [3])
+        lines = (what_if / "step.stop_rule.p2.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), len(SCENARIOS))
 
 
 if __name__ == "__main__":

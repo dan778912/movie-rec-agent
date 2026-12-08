@@ -93,7 +93,7 @@ class CountTests(TriggerCase):
         state = finish(self)
         self.assertEqual(controller_counts(state), {
             "model_call_count": 4, "invalid_action_count": 0, "retrieval_call_count": 0,
-            "clarification_event_count": 0, "loop_cap_hit": False})
+            "clarification_event_count": 0, "loop_cap_hit": False, "repaired_ranking_count": 0})
 
     def test_unusable_outputs_are_counted_and_retries_add_calls(self):
         config = AgentConfig(max_invalid_actions_per_step=1)

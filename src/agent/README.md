@@ -45,6 +45,7 @@ there, not here.
 | `example.py` | A runnable demonstration with stand-ins, `python -m src.agent.example` |
 | `raw_output_check.py` | Checks a checkpoint's raw outputs (Member 6's `run_p2_generation` file) with the controller's own parser; see below |
 | `evidence.py` | Acceptance evidence from those outputs: the grounding screen on every real explanation, and replays of Member 1's episodes through the controller ([results](../../docs/results/member4_agent_evidence_v1/README.md)) |
+| `ranking_repair.py` | The stop rule (A19) and ranking completion (A18) for a rejected ranking; off unless `ranking_repair` is set |
 | `run_review.py` | Reviews a Service B offline run (Member 3's `telemetry.jsonl`, `p2_trace.jsonl`, `p2.jsonl`): parser re-check, safe-failure checks, why rankings failed, and real trace examples ([results](../../docs/results/member4_run_review_v1/README.md)) |
 
 ## How Member 3 calls it
@@ -115,6 +116,7 @@ sense are for the human audit. Details and limits: the A15 section of the decisi
 | Offline evaluation runner | Member 3's (A12), built on this module |
 | Raw checkpoint output check | Implemented (`raw_output_check.py`); run on Member 6's three checkpoints |
 | Review of Service B runs | Implemented (`run_review.py`); run on Member 3's provisional 300-user runs (2026-12-07) |
+| Ranking repair (A19 stop rule, A18 completion) | Implemented, off by default (`ranking_repair`); waiting for Member 2 to accept or refuse |
 | Prompt chunking for long pools | Not started (A11) |
 | Whether clarification or wider retrieval improves recommendations | Not measurable yet: in the provisional runs every episode with a question or a search ended in the B3 order |
 
@@ -130,7 +132,7 @@ python -m src.agent.example
 ```
 
 ```bash
-python -m unittest tests.test_agent_state tests.test_agent_actions tests.test_agent_controller tests.test_agent_grounding tests.test_agent_decide tests.test_agent_action_reference tests.test_agent_manifest tests.test_agent_explanation_fallback tests.test_agent_raw_output_check tests.test_agent_evidence tests.test_agent_run_review -v
+python -m unittest tests.test_agent_state tests.test_agent_actions tests.test_agent_controller tests.test_agent_grounding tests.test_agent_decide tests.test_agent_action_reference tests.test_agent_manifest tests.test_agent_explanation_fallback tests.test_agent_raw_output_check tests.test_agent_evidence tests.test_agent_run_review tests.test_agent_ranking_repair -v
 ```
 
 The tests need only the standard library. They read Member 1's committed
@@ -165,5 +167,6 @@ python -m src.agent.run_review --run step750=checkpoint-750 --run step1250=check
 It parses every model output again with the controller's context and lists any verdict that differs, checks that every fallback is
 exactly the B3 order and every accepted ranking is the final list, sorts the rejected rankings by cause, counts what the proposed stop
 rule (A19) and ranking completion (A18) would accept (what-if only), and picks one real episode per acceptance-checklist path. It writes
-`run_review_summary.json`, `trace_examples.jsonl` and `flagged_explanations.csv`. The first review is in
+`run_review_summary.json`, `trace_examples.jsonl` and `flagged_explanations.csv`. With `--what-if-dir DIR` it also writes the
+prediction file each `ranking_repair` setting would have produced (what-if only: explanations are not regenerated). The first review is in
 [docs/results/member4_run_review_v1](../../docs/results/member4_run_review_v1/README.md).

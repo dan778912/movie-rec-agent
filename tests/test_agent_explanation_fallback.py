@@ -191,7 +191,7 @@ class ConfigAndPolicyTest(unittest.TestCase):
     def test_every_other_field_is_still_required_and_unknown_ones_are_still_refused(self):
         full = AgentConfig().to_dict()
         for name in full:
-            if name == "explanation_failure_policy":
+            if name in ("explanation_failure_policy", "ranking_repair"):  # both added later, with a default
                 continue
             missing = {k: v for k, v in full.items() if k != name}
             with self.assertRaises(ConfigError, msg=name):

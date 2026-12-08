@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from src.agent.actions import AgentActionError, parse_model_output
 from src.agent.config import AgentConfig
 from src.agent.grounding import UNGROUNDED, UNSUPPORTED, Evidence, check_explanations, repair_text
+from src.agent.ranking_repair import repair_ranking
 from src.agent.state import (CALLER_PHASES, EXPLANATION_SOURCE_FALLBACK, EXPLANATION_SOURCE_MODEL, PHASE_TASK,
                              EpisodeState, StateError)
 from src.profiles.agent_text import CANDIDATE_TASKS, render_prompt
@@ -181,6 +182,12 @@ def apply_model_output(state: EpisodeState, raw_text: str, *, catalog: Mapping[i
             reject_repeated_questions=config.reject_repeated_questions,
         )
     except AgentActionError as error:
+        if task == "rank_candidates":
+            # Off by default. When a run enables it, a rejected ranking may be repaired at once (A19, A18);
+            # it uses no retry, because with greedy decoding a retry would write the same list again.
+            repaired = repair_ranking(raw_text, new.pool, config.ranking_repair, config.explain_count)
+            if repaired is not None:
+                return _apply_repaired_ranking(new, digest, error, *repaired)
         return _on_invalid(new, task, digest, error, catalog)
 
     if task == "explain_recommendations":
@@ -249,6 +256,23 @@ def _on_rank(state: EpisodeState, action: dict) -> None:
     state.ranked = action["movie_ids"][: state.config.ranking_size]
     state.events.append({"action": "rank_candidates", "movie_ids": list(state.ranked)})
     state.phase = "explain"
+
+
+def _apply_repaired_ranking(state: EpisodeState, digest, error: AgentActionError, ranking: list[int],
+                            repair: str) -> EpisodeState:
+    """Use a repaired ranking, keeping the strict verdict on record. The decision stays ``valid: false`` with its
+    error, so invalid-output counts are unchanged; ``repair`` and the event label make it countable on its own."""
+    state.decisions.append({"index": len(state.decisions), "source": "model", "task": "rank_candidates",
+                            "raw_sha256": digest, "valid": False,
+                            "error": {"code": error.code, "message": error.message},
+                            "parsed": {"action": "rank_candidates", "movie_ids": list(ranking)}, "repair": repair})
+    state.failures.append({"code": error.code, "stage": "rank_candidates",
+                           "detail": f"{error.message} (ranking repaired: {repair})"[:200]})
+    state.step_invalid_count = 0
+    state.ranked = ranking[: state.config.ranking_size]
+    state.events.append({"action": "rank_candidates", "movie_ids": list(state.ranked), "ranking_repair": repair})
+    state.phase = "explain"
+    return state
 
 
 _HANDLERS = {

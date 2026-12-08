@@ -36,9 +36,17 @@ GROUNDING_POLICIES = ("off", "flag", "repair", "reject")
 #              catalog fields (``repair_text``); the episode is recorded as using them (decision A4)
 EXPLANATION_FAILURE_POLICIES = ("fail", "template")
 
+# What to do with a ranking the strict parser rejects (decisions A19 and A18, src/agent/ranking_repair.py):
+#   off                      - the B3 fallback, as before (default)
+#   stop_rule                - accept the model's list up to the point where every shown movie is listed once
+#   stop_rule_and_completion - also complete a well-formed near miss: model order, then the missing movies in
+#                              the order shown
+# A repaired ranking keeps its strict verdict in the record and is labelled, so it is counted separately.
+RANKING_REPAIRS = ("off", "stop_rule", "stop_rule_and_completion")
+
 # Fields added after the first stored states existed, with the value that reproduces the behaviour
 # those states ran under. ``from_dict`` fills only these when absent; every other field stays required.
-_ADDED_LATER = {"explanation_failure_policy": "fail"}
+_ADDED_LATER = {"explanation_failure_policy": "fail", "ranking_repair": "off"}
 
 # The product shows ten recommendations, and the shared validator requires exactly this many
 # explanations (or fewer only when fewer movies are ranked).
@@ -94,6 +102,10 @@ class AgentConfig:
     # Member 2 to accept (it changes what counts as a valid export), so nothing changes until it is chosen.
     explanation_failure_policy: str = "fail"
 
+    # See RANKING_REPAIRS. Unratified and OFF by default: Member 2 decides whether a run may use either repair
+    # (A19, A18). Measured on Member 3's provisional runs in docs/results/member4_run_review_v1.
+    ranking_repair: str = "off"
+
     def __post_init__(self) -> None:
         if not isinstance(self.label, str) or not self.label.strip():
             raise ConfigError("label must be a nonempty string")
@@ -107,6 +119,8 @@ class AgentConfig:
             raise ConfigError(f"grounding_policy must be one of {GROUNDING_POLICIES}")
         if self.explanation_failure_policy not in EXPLANATION_FAILURE_POLICIES:
             raise ConfigError(f"explanation_failure_policy must be one of {EXPLANATION_FAILURE_POLICIES}")
+        if self.ranking_repair not in RANKING_REPAIRS:
+            raise ConfigError(f"ranking_repair must be one of {RANKING_REPAIRS}")
         if type(self.reject_repeated_questions) is not bool:
             raise ConfigError("reject_repeated_questions must be a Boolean")
 

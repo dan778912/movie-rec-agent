@@ -87,6 +87,7 @@ All are fields of `AgentConfig` (`src/agent/config.py`) and are passed to `decid
 | `reject_repeated_questions` | `true` | Whether a repeated question counts as unusable. |
 | `grounding_policy` | `flag` | `off`, `flag`, `repair` or `reject`. It acts only on explanations that cite evidence not shown. |
 | `explanation_failure_policy` | `fail` | What to do when the explain step has no usable output. `fail` ends the episode as `failed`; `template` keeps the ranking and writes the ten explanations from each movie's own genres and tags, labelled `catalog_metadata_fallback` (A4). Member 2 specified this rule for the first real validation run (2026-11-24), but the default stays `fail`: a run that wants it must set `template` in its config. |
+| `ranking_repair` | `off` | What to do with a ranking the strict parser rejects. `off` takes the B3 order. `stop_rule` uses the model's list up to the point where every shown movie is listed once (A19); `stop_rule_and_completion` also completes a well-formed near miss, keeping the model's order and adding the missing movies in the order shown, when the model supplied at least the ten explained movies (A18). A repaired ranking keeps its strict verdict and error in the record, is labelled `ranking_repair` on the event and in telemetry, and the manifest's `parser_version` names the setting. Neither repair is adopted; Member 2 decides. |
 
 ## 6. When the output is unusable
 
