@@ -102,6 +102,9 @@ From Member 3's smoke outputs or the official runs: `p2_trace.jsonl`, `telemetry
 for the movies it recommended; the screen's results are in the telemetry, joined to Member 2's audit worksheet by user
 and movie ID with the telemetry file's SHA-256.
 
+**Update 2026-12-08:** Member 3's provisional 300-user runs supplied these. Complete real trace examples (clarification, search,
+accepted ranking, every fallback, flagged explanations) are in [member4_run_review_v1](../member4_run_review_v1/README.md).
+
 ## Reproduce
 
 ```bash

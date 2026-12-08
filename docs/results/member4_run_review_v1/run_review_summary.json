@@ -1,0 +1,489 @@
+{
+  "examples": [
+    {
+      "checklist": {
+        "movie_id": 48872,
+        "text": "Like Still Bill (2009), which you rated 5/5, it is listed under Thriller."
+      },
+      "checkpoint": "step1250",
+      "kind": "model_ranking_accepted",
+      "user_id": 1991
+    },
+    {
+      "checklist": {
+        "movie_id": 1762,
+        "text": "Like Alien (1979), which you rated 5/5, it is listed under Horror and Sci-Fi."
+      },
+      "checkpoint": "step1000",
+      "kind": "two_clarifications",
+      "user_id": 935
+    },
+    {
+      "checklist": {
+        "movie_id": 4673,
+        "text": "Like Fight Club (1999), which you rated 5/5, it is listed under Action, Comedy, Crime and Thriller."
+      },
+      "checkpoint": "step1250",
+      "kind": "wider_retrieval",
+      "user_id": 4845
+    },
+    {
+      "checklist": {
+        "movie_id": 42015,
+        "text": "Like Fargo (1996), which you rated 5/5, it is listed under Comedy, Drama and Romance."
+      },
+      "checkpoint": "step750",
+      "kind": "fallback_ranking_skipped_movies",
+      "user_id": 1991
+    },
+    {
+      "checklist": {
+        "movie_id": 73390,
+        "text": "It is listed under Action, Animation and Drama, but it shares no listed genre or tag with the movies you rated highly."
+      },
+      "checkpoint": "step1000",
+      "kind": "fallback_ranking_complete_then_kept_going",
+      "user_id": 2444
+    },
+    {
+      "checklist": {
+        "movie_id": 42015,
+        "text": "It is listed under Action, Adventure, Comedy, Drama and Romance, but it shares no listed genre or tag with the movies you rated highly."
+      },
+      "checkpoint": "step1000",
+      "kind": "fallback_ranking_cut_off",
+      "user_id": 1991
+    },
+    {
+      "checklist": {
+        "movie_id": 4673,
+        "text": "Like Forrest Gump (1994), which you rated 5/5, it is listed under Action, Comedy, Crime and Thriller."
+      },
+      "checkpoint": "step750",
+      "kind": "fallback_repeated_question",
+      "user_id": 4845
+    },
+    {
+      "checklist": {
+        "movie_id": 2943,
+        "text": "It is listed under Drama and Romance and is tagged \"oscar (best foreign language film)\" and \"france\"."
+      },
+      "checkpoint": "step1250",
+      "kind": "fallback_model_timeout",
+      "user_id": 39861
+    },
+    {
+      "checklist": {
+        "movie_id": 26158,
+        "text": "It is listed under Comedy, Drama and War and is tagged \"oscar (best foreign language film)\" and \"wartime\"."
+      },
+      "checkpoint": "step1250",
+      "kind": "explanation_fallback_invalid_output",
+      "user_id": 15373
+    },
+    {
+      "checklist": {
+        "movie_id": 2628,
+        "text": "Like Star Wars: Episode VII - The Force Awakens (2015), which you rated 5/5, it is listed under Action, Adventure and Sci-Fi and is tagged \"space opera\", \"star wars\" and \"sci-fi\"."
+      },
+      "checkpoint": "step750",
+      "kind": "grounding_unsupported",
+      "user_id": 4838
+    }
+  ],
+  "inputs": {
+    "step1000": {
+      "p2.jsonl": {
+        "name": "p2.jsonl",
+        "sha256": "ccbc02139d14b127e4ca88925fc0503b07ff8aebe6c65c4505cfae8cfd09d624"
+      },
+      "p2_trace.jsonl": {
+        "name": "p2_trace.jsonl",
+        "sha256": "f1a713a6a1de6f753d407841f20aa3e717d25c036fecac3aa765f9a8e252412c"
+      },
+      "telemetry.jsonl": {
+        "name": "telemetry.jsonl",
+        "sha256": "1a471415847b1a27f41475b6a5b586f10552e9911b91404e934af4f16f55deba"
+      }
+    },
+    "step1250": {
+      "p2.jsonl": {
+        "name": "p2.jsonl",
+        "sha256": "fb6c87af25fc751b0683c5b5e22f7dea371cc391cb7ceea1fd8e3647ce2072a1"
+      },
+      "p2_trace.jsonl": {
+        "name": "p2_trace.jsonl",
+        "sha256": "8dde269088f937fe2127d36828368fe32f678de1e2eb2c4540b25cd87fbdf0f8"
+      },
+      "telemetry.jsonl": {
+        "name": "telemetry.jsonl",
+        "sha256": "3f3de26ad7b3aebd8b0e6175ae755ae6ae0b2cad7ba44a2b88b024bd74a6d7ee"
+      }
+    },
+    "step750": {
+      "p2.jsonl": {
+        "name": "p2.jsonl",
+        "sha256": "87fb20c6c04b1937d712a6e07427c5aa2b407a7d95c82f64421a409d74af75ef"
+      },
+      "p2_trace.jsonl": {
+        "name": "p2_trace.jsonl",
+        "sha256": "1a4e6daac47f1f5cb139877178b9e02a5a098654b2b83d967d79a7764add2b96"
+      },
+      "telemetry.jsonl": {
+        "name": "telemetry.jsonl",
+        "sha256": "adfa52fb3d8283cc5506673ebeed67d19e825e11b87c9ac2df64e26a1678b2c9"
+      }
+    }
+  },
+  "max_new_tokens": 1024,
+  "note": "Review of provisional Service B runs with the controller's parser. Screen statuses are triage annotations, not human grounding judgments. What-if counts are not results.",
+  "runs": {
+    "step1000": {
+      "accepted_top10_shared_with_b3_top10": {},
+      "calls_at_token_cap": {
+        "rank_candidates": 297
+      },
+      "episode_model_time_s": {
+        "max": 431.7,
+        "mean": 347.1
+      },
+      "episodes": 300,
+      "explanations": {
+        "invalid_action:explain_recommendations:unbound_ids": 4,
+        "none (model)": 296
+      },
+      "fallback_reasons": {
+        "invalid_action:rank_candidates:invalid_action": 300
+      },
+      "grounding_model_explanations": {
+        "needs_review": 288,
+        "no_checkable_claim": 3,
+        "passed_screen": 2605,
+        "unsupported": 64
+      },
+      "grounding_problem_codes": {
+        "answer_reference_without_answer": 22,
+        "decade_not_listed_for_movie": 1,
+        "genre_not_listed_for_movie": 102,
+        "rating_without_source": 31,
+        "tag_not_displayed": 12,
+        "tag_not_listed_for_movie": 243,
+        "title_not_displayed": 30
+      },
+      "latency_by_task": {
+        "ask_clarification": {
+          "max_s": 8.0,
+          "n": 430,
+          "p50_s": 5.4,
+          "p90_s": 6.2
+        },
+        "assess_sufficiency": {
+          "max_s": 5.1,
+          "n": 730,
+          "p50_s": 3.7,
+          "p90_s": 3.9
+        },
+        "evaluate_candidates": {
+          "max_s": 20.6,
+          "n": 300,
+          "p50_s": 4.2,
+          "p90_s": 6.9
+        },
+        "explain_recommendations": {
+          "max_s": 177.1,
+          "n": 300,
+          "p50_s": 105.1,
+          "p90_s": 119.5
+        },
+        "rank_candidates": {
+          "max_s": 245.5,
+          "n": 300,
+          "p50_s": 222.2,
+          "p90_s": 232.8
+        }
+      },
+      "model_call_errors": {},
+      "model_decisions": {
+        "assess_sufficiency=false": 430,
+        "assess_sufficiency=true": 300,
+        "evaluate_candidates=true": 300
+      },
+      "near_miss_with": {
+        "missing": 0,
+        "repeated": 1,
+        "unshown": 0
+      },
+      "parser_recheck": {
+        "calls_without_output": 0,
+        "disagreement_examples": [],
+        "disagreements": 0,
+        "outputs_checked": 2060
+      },
+      "paths": {
+        "clarifications_used=0": 85,
+        "clarifications_used=2": 215,
+        "fallback": 300,
+        "retrievals_used=0": 300
+      },
+      "ranking_classes": {
+        "complete_then_kept_going": 152,
+        "cut_off_incomplete": 147,
+        "near_miss": 1
+      },
+      "safe_failure_checks": {
+        "examples": [],
+        "violations": 0
+      },
+      "what_if_model_rankings": {
+        "note": "What-if counts from the recorded outputs, not results: neither rule is adopted (A18, A19).",
+        "now": 0,
+        "with_stop_rule": 152,
+        "with_stop_rule_and_completion": 153
+      }
+    },
+    "step1250": {
+      "accepted_top10_shared_with_b3_top10": {
+        "6": 2,
+        "7": 13,
+        "8": 23,
+        "9": 10,
+        "10": 2
+      },
+      "calls_at_token_cap": {
+        "rank_candidates": 163
+      },
+      "episode_model_time_s": {
+        "max": 503.7,
+        "mean": 286.2
+      },
+      "episodes": 300,
+      "explanations": {
+        "invalid_action:explain_recommendations:unbound_ids": 10,
+        "model_error:explain_recommendations": 4,
+        "none (model)": 286
+      },
+      "fallback_reasons": {
+        "invalid_action:ask_clarification:repeated_question": 1,
+        "invalid_action:rank_candidates:invalid_action": 214,
+        "invalid_action:rank_candidates:unbound_ids": 31,
+        "model_error:rank_candidates": 4
+      },
+      "grounding_model_explanations": {
+        "needs_review": 225,
+        "no_checkable_claim": 3,
+        "passed_screen": 2568,
+        "unsupported": 64
+      },
+      "grounding_problem_codes": {
+        "answer_reference_without_answer": 35,
+        "decade_not_listed_for_movie": 1,
+        "genre_not_listed_for_movie": 129,
+        "rating_without_source": 18,
+        "tag_not_displayed": 11,
+        "tag_not_listed_for_movie": 135,
+        "title_not_displayed": 16
+      },
+      "latency_by_task": {
+        "ask_clarification": {
+          "max_s": 7.4,
+          "n": 68,
+          "p50_s": 5.5,
+          "p90_s": 6.2
+        },
+        "assess_sufficiency": {
+          "max_s": 7.5,
+          "n": 367,
+          "p50_s": 3.6,
+          "p90_s": 3.8
+        },
+        "evaluate_candidates": {
+          "max_s": 50.7,
+          "n": 331,
+          "p50_s": 4.7,
+          "p90_s": 17.5
+        },
+        "explain_recommendations": {
+          "max_s": 194.1,
+          "n": 296,
+          "p50_s": 106.0,
+          "p90_s": 123.0
+        },
+        "rank_candidates": {
+          "max_s": 286.0,
+          "n": 295,
+          "p50_s": 204.7,
+          "p90_s": 240.7
+        },
+        "retrieve_candidates": {
+          "max_s": 44.2,
+          "n": 32,
+          "p50_s": 21.7,
+          "p90_s": 29.6
+        }
+      },
+      "model_call_errors": {
+        "explain_recommendations:RuntimeError": 4,
+        "rank_candidates:TimeoutError": 4
+      },
+      "model_decisions": {
+        "assess_sufficiency=false": 68,
+        "assess_sufficiency=true": 299,
+        "evaluate_candidates=false": 32,
+        "evaluate_candidates=true": 299
+      },
+      "near_miss_with": {
+        "missing": 30,
+        "repeated": 20,
+        "unshown": 1
+      },
+      "parser_recheck": {
+        "calls_without_output": 8,
+        "disagreement_examples": [],
+        "disagreements": 0,
+        "outputs_checked": 1389
+      },
+      "paths": {
+        "clarifications_used=0": 266,
+        "clarifications_used=1": 1,
+        "clarifications_used=2": 33,
+        "fallback": 250,
+        "recommend": 50,
+        "retrievals_used=0": 268,
+        "retrievals_used=1": 32
+      },
+      "ranking_classes": {
+        "accepted": 50,
+        "complete_then_kept_going": 140,
+        "cut_off_incomplete": 57,
+        "near_miss": 45,
+        "no_output": 4,
+        "not_parseable": 3
+      },
+      "safe_failure_checks": {
+        "examples": [],
+        "violations": 0
+      },
+      "what_if_model_rankings": {
+        "note": "What-if counts from the recorded outputs, not results: neither rule is adopted (A18, A19).",
+        "now": 50,
+        "with_stop_rule": 190,
+        "with_stop_rule_and_completion": 235
+      }
+    },
+    "step750": {
+      "accepted_top10_shared_with_b3_top10": {
+        "7": 3,
+        "8": 2,
+        "9": 3
+      },
+      "calls_at_token_cap": {
+        "rank_candidates": 14
+      },
+      "episode_model_time_s": {
+        "max": 440.9,
+        "mean": 200.7
+      },
+      "episodes": 300,
+      "explanations": {
+        "invalid_action:explain_recommendations:invalid_action": 1,
+        "invalid_action:explain_recommendations:unbound_ids": 7,
+        "none (model)": 292
+      },
+      "fallback_reasons": {
+        "invalid_action:ask_clarification:repeated_question": 104,
+        "invalid_action:rank_candidates:invalid_action": 20,
+        "invalid_action:rank_candidates:unbound_ids": 168
+      },
+      "grounding_model_explanations": {
+        "needs_review": 335,
+        "no_checkable_claim": 2,
+        "passed_screen": 2435,
+        "unsupported": 148
+      },
+      "grounding_problem_codes": {
+        "answer_reference_without_answer": 27,
+        "decade_not_listed_for_movie": 1,
+        "genre_not_displayed": 1,
+        "genre_not_listed_for_movie": 82,
+        "rating_without_source": 33,
+        "tag_not_displayed": 91,
+        "tag_not_listed_for_movie": 369,
+        "title_not_displayed": 31
+      },
+      "latency_by_task": {
+        "ask_clarification": {
+          "max_s": 7.4,
+          "n": 208,
+          "p50_s": 6.6,
+          "p90_s": 7.0
+        },
+        "assess_sufficiency": {
+          "max_s": 5.6,
+          "n": 404,
+          "p50_s": 4.0,
+          "p90_s": 4.2
+        },
+        "evaluate_candidates": {
+          "max_s": 20.0,
+          "n": 196,
+          "p50_s": 4.4,
+          "p90_s": 5.4
+        },
+        "explain_recommendations": {
+          "max_s": 208.2,
+          "n": 300,
+          "p50_s": 129.5,
+          "p90_s": 150.5
+        },
+        "rank_candidates": {
+          "max_s": 250.9,
+          "n": 196,
+          "p50_s": 78.7,
+          "p90_s": 90.6
+        }
+      },
+      "model_call_errors": {},
+      "model_decisions": {
+        "assess_sufficiency=false": 208,
+        "assess_sufficiency=true": 196,
+        "evaluate_candidates=true": 196
+      },
+      "near_miss_with": {
+        "missing": 171,
+        "repeated": 3,
+        "unshown": 2
+      },
+      "parser_recheck": {
+        "calls_without_output": 0,
+        "disagreement_examples": [],
+        "disagreements": 0,
+        "outputs_checked": 1304
+      },
+      "paths": {
+        "clarifications_used=0": 196,
+        "clarifications_used=1": 104,
+        "fallback": 292,
+        "recommend": 8,
+        "retrievals_used=0": 300
+      },
+      "ranking_classes": {
+        "accepted": 8,
+        "complete_then_kept_going": 2,
+        "cut_off_incomplete": 14,
+        "near_miss": 171,
+        "not_parseable": 1
+      },
+      "safe_failure_checks": {
+        "examples": [],
+        "violations": 0
+      },
+      "what_if_model_rankings": {
+        "note": "What-if counts from the recorded outputs, not results: neither rule is adopted (A18, A19).",
+        "now": 8,
+        "with_stop_rule": 10,
+        "with_stop_rule_and_completion": 181
+      }
+    }
+  },
+  "schema_version": "p2-run-review-v1"
+}
