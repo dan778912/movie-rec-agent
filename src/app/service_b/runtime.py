@@ -29,6 +29,7 @@ class Timed:
             start = time.perf_counter()
             self.calls += 1
             entry = None
+            previous_recovery = getattr(self.target, "last_recovery", None) if name == "generate" else None
             if name == "generate":
                 prompt = args[0] if args else kwargs.get("prompt", "")
                 entry = {"call": self.calls, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
@@ -58,6 +59,9 @@ class Timed:
                 self.seconds += duration
                 if entry is not None:
                     entry["latency_ms"] = duration * 1000
+                    recovery = getattr(self.target, "last_recovery", None)
+                    if isinstance(recovery, dict) and recovery is not previous_recovery:
+                        entry["worker_recovery"] = dict(recovery)
                     self.model_call_audit.append(entry)
         return call
 

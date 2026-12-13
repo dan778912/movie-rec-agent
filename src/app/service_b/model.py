@@ -8,11 +8,13 @@ import multiprocessing as mp
 import re
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from src.retrieval.online import canonical, file_hash
 
 STOP_CONDITION = "first_complete_json_object"
+RECOVERY_POLICY = "next_call_within_episode_deadline_v1"
 
 
 def has_complete_json_object(text):
@@ -139,7 +141,8 @@ class ProcessModel:
         if self.settings.get("stop_condition", STOP_CONDITION) != STOP_CONDITION:
             raise ValueError(f"stop_condition must be {STOP_CONDITION!r}")
         self.settings.update(stop_condition=STOP_CONDITION, decoding="greedy", num_beams=1,
-                             chat_template_applied=False, truncation_allowed=False)
+                             chat_template_applied=False, truncation_allowed=False,
+                             recovery_policy=RECOVERY_POLICY)
         if not re.fullmatch(r"[0-9a-f]{40}", settings.get("base_revision", "")):
             raise ValueError("Base model revision must be pinned to a full Git ID")
         for key in ("max_input_tokens", "max_new_tokens", "call_timeout_seconds", "startup_timeout_seconds"):
@@ -155,6 +158,7 @@ class ProcessModel:
         self._loaded = False
         self._closed = False
         self.last_call_metrics = None
+        self.last_recovery = None
         self.call_metrics = []
         self.restart_count = 0
         self.max_restarts = settings.get("max_worker_restarts", 2)
@@ -162,7 +166,7 @@ class ProcessModel:
             raise ValueError("max_worker_restarts must be a nonnegative integer")
         self._start()
 
-    def _start(self):
+    def _start(self, *, deadline=None):
         self._loaded = False
         context = mp.get_context("spawn")
         self.connection, child = context.Pipe()
@@ -170,8 +174,12 @@ class ProcessModel:
         self.process.start()
         child.close()
         try:
-            if not self.connection.poll(self.settings["startup_timeout_seconds"]):
-                raise TimeoutError("Checkpoint startup timed out")
+            timeout = self.settings["startup_timeout_seconds"]
+            if deadline is not None:
+                timeout = min(timeout, deadline - time.monotonic())
+            if timeout <= 0 or not self.connection.poll(timeout):
+                raise TimeoutError("Checkpoint startup timed out" if deadline is None else
+                                   "Worker recovery exceeded the remaining request deadline")
             status, info = self.connection.recv()
             if status != "ready":
                 raise RuntimeError(info)
@@ -185,23 +193,65 @@ class ProcessModel:
     def ready(self):
         return self._loaded and not self._closed and self.process.is_alive()
 
-    def recover(self):
-        """Restore only future requests; never retry a failed action invisibly."""
-        with self.lock:
-            if self._closed or self.ready:
-                return False
+    @contextmanager
+    def _locked(self, deadline):
+        """Waiting for an existing restart must also respect the episode clock."""
+        if deadline is None:
+            self.lock.acquire()
+        else:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self.lock.acquire(timeout=remaining):
+                raise TimeoutError("Request deadline exhausted waiting for inference worker")
+        try:
+            yield
+        finally:
+            self.lock.release()
+
+    def _recover_locked(self, deadline):
+        if self._closed or self.ready:
+            return False
+        started = time.perf_counter()
+        evidence = {"policy": RECOVERY_POLICY, "status": "failed", "restart_count": self.restart_count,
+                    "error_type": None, "error_message": None}
+        self.last_recovery = evidence
+        try:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Request deadline exhausted before worker recovery")
             if self.restart_count >= self.max_restarts:
                 raise RuntimeError("Inference restart budget exhausted; operator restart required")
             if checkpoint_identity(self.settings["adapter_path"]) != self.identity:
                 raise RuntimeError("Checkpoint changed; refusing recovery with different weights")
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Request deadline exhausted before worker recovery")
             self.restart_count += 1
+            evidence["restart_count"] = self.restart_count
             self._stop()
-            self._start()
+            self._start(deadline=deadline)
+            if deadline is not None and time.monotonic() >= deadline:
+                self._stop()
+                raise TimeoutError("Request deadline exhausted during worker recovery")
+            evidence["status"] = "recovered"
             return True
+        except Exception as error:
+            evidence.update(error_type=type(error).__name__, error_message=str(error))
+            raise
+        finally:
+            evidence["latency_ms"] = (time.perf_counter() - started) * 1000
+
+    def recover(self, *, deadline=None):
+        """Reload the same checkpoint for the next call, never retry the failed call."""
+        with self._locked(deadline):
+            return self._recover_locked(deadline)
 
     def generate(self, prompt):
-        with self.lock:
+        with self._locked(self.deadline):
             self.last_call_metrics = None
+            self.last_recovery = None
+            if not self.ready:
+                # The controller has already recorded the previous failure and
+                # selected its next step (normally explaining the B3 fallback).
+                # Recover before this new call; never resend the failed prompt.
+                self._recover_locked(self.deadline)
             if not self.ready:
                 raise RuntimeError("Inference worker unavailable")
             timeout = self.settings["call_timeout_seconds"]

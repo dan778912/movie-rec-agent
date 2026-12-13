@@ -54,9 +54,12 @@ HTTP errors: malformed payloads use 422; busy inference uses 429; unavailable
 resources, initial search failure or an agent failure use 503; a request deadline
 uses 504. Member 4's proposed `action:error` becomes HTTP 503 so Service A does not
 mistake it for recommendations. Once the model subprocess times out it is stopped
-and readiness fails during recovery. Service B attempts a bounded background reload
-of the same checkpoint for future requests (two restarts per process by default).
-It never retries a failed action invisibly. A changed checkpoint or exhausted restart
+and readiness fails during recovery. Before a subsequent model call, Service B
+reloads the same checkpoint within the remaining episode/request deadline and
+startup limit (two restarts per process by default). In particular, explaining a
+B3 ranking fallback can wait for the worker after the ranking call times out.
+It never resends the failed ranking prompt. Background reload remains available
+for later requests if an episode ends with the worker unavailable. A changed checkpoint or exhausted restart
 budget requires operator intervention. Only one request is admitted;
 HTTP cancellation does not free admission while underlying work is still active.
 Remote Chroma calls use a small transport adapter for pinned Chroma 1.3.5 to set
@@ -247,9 +250,9 @@ Long offline runs retain one atomically published record per attempted user unde
 and input hashes, runtime configuration, index, deadlines, approval status, and
 hourly rate before loading a model. Any mismatch is rejected. Completed and failed
 episodes are both terminal: they are aggregated again but are not silently retried.
-The attempt journal records the user active when a process stopped, and model-worker
-recovery is attempted only before a later, not-yet-attempted user within the existing
-bounded worker restart policy. A complete 300-user `--smoke 300` run is labelled
+The attempt journal records the user active when a process stopped. Model-worker
+recovery can occur before the next model call within an episode, or before a later,
+not-yet-attempted user, within the existing bounded worker restart policy. A complete 300-user `--smoke 300` run is labelled
 `provisional_validation_complete`; it never publishes an official manifest.
 
 Outputs: `p2.jsonl`, `p2_trace.jsonl`, `telemetry.jsonl`, `failures.jsonl`,
@@ -365,6 +368,31 @@ total request deadline returned 504; benchmark-only configurations with explicit
 headroom are therefore stored beside the ignored candidates. These observations
 do not freeze serving timeouts or select a checkpoint. Raw outputs and the local
 report are under `outputs/reports/member3-service-b/member6-smoke-v1/`.
+
+
+## Recovery before the next model action
+
+`next_call_within_episode_deadline_v1` identifies the updated recovery behavior
+in model settings and live resource identity. A ranking timeout remains a model
+error with the exact B3-order fallback; the ranking is not retried. The next
+explanation call first waits for the same checkpoint to reload, subject to both
+`startup_timeout_seconds` and the remaining episode/request time. Waiting for a
+restart already holding the model lock also respects the deadline. Checkpoint
+changes, exhausted restart budgets, reload failure, and deadline exhaustion
+remain errors; with the template explanation policy, the controller then emits
+ten labelled catalog-metadata explanations while retaining the ranking.
+
+The explanation call's `model_call_audit` includes `worker_recovery` with policy,
+status, restart count, duration, and error details if a reload was attempted.
+Recovery wait contributes to model-call and end-to-end latency; a reload is not
+an extra generation or retry. Recovery after an explanation itself fails is not
+an explanation retry: the existing controller terminates with its fallback.
+
+The regression tests use actual spawned synthetic workers through both the
+offline controller and the live v1 API. Real GPU retesting is still required on
+the laptop. Existing provisional exports, freeze bundles and progress records
+remain untouched. The source snapshot and recovery identity change, so use a new
+run/freeze for this code rather than resuming or relabelling the prior exports.
 
 ## Containers and team integration
 

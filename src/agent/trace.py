@@ -77,6 +77,14 @@ def explanation_fallback_reason(state: EpisodeState) -> str | None:
     return entry["reason"] if entry is not None and entry["source"] == "fallback" else None
 
 
+def ranking_repair(state: EpisodeState) -> str | None:
+    """Which repair (``stop_rule`` or ``completion``) produced the final ranking, or None (decisions A19, A18)."""
+    for entry in reversed(state.decisions):
+        if entry["task"] == "rank_candidates":
+            return entry.get("repair")
+    return None
+
+
 def _last_explanation_decision(state: EpisodeState) -> dict | None:
     for entry in reversed(state.decisions):
         if entry["task"] == "explain_recommendations" and entry["valid"]:
@@ -96,6 +104,7 @@ def telemetry_record(state: EpisodeState) -> dict:
         "contract_termination": is_contract_termination(state),
         "explanation_source": explanation_source(state),
         "explanation_fallback_reason": explanation_fallback_reason(state),
+        "ranking_repair": ranking_repair(state),
         "control_events": state.control_events,
         "clarifications_used": state.asks,
         "clarifications_replayed": state.resumed_clarifications,

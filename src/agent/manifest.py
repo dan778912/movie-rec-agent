@@ -17,6 +17,8 @@ Every definition below is a Member 4 proposal (decision A17) for Member 2 to acc
   (``model_error``) is not an invalid action; it is counted in ``model_call_count`` and, when it was a
   timeout, reported by the caller as ``timed_out``.
 * ``loop_cap_hit`` is true when any question, retrieval, pool-size or event limit stopped a "no" judgment.
+* ``repaired_ranking_count`` (controller counts only, not a manifest field): rejected rankings that a run's
+  ``ranking_repair`` setting repaired and used. Each is also counted in ``invalid_action_count``.
 """
 
 from __future__ import annotations
@@ -54,13 +56,21 @@ def explanation_policy_version(config: AgentConfig) -> str:
     return version
 
 
+def parser_version(config: AgentConfig) -> str:
+    """Names the strict grammar and, when a run enables one, the ranking repair it allows (A19, A18). The default
+    (``off``) leaves the string as it always was."""
+    if config.ranking_repair == "off":
+        return PARSER_VERSION
+    return f"{PARSER_VERSION}/{config.ranking_repair}"
+
+
 def agent_policy(config: AgentConfig, *, timeout_ms: int) -> dict:
     """The ``policy.agent`` object. ``timeout_ms`` is the caller's: the model client enforces it, so the
     controller has no value of its own to report."""
     if type(timeout_ms) is not int or timeout_ms <= 0:
         raise ValueError("timeout_ms must be a positive integer")
     return {
-        "parser_version": PARSER_VERSION,
+        "parser_version": parser_version(config),
         "explanation_policy_version": explanation_policy_version(config),
         "max_control_events": config.max_control_events,
         "max_serialized_events": config.max_control_events + 2,  # plus exactly one rank and one explain event
@@ -96,6 +106,8 @@ def controller_counts(state: EpisodeState) -> dict:
         "retrieval_call_count": state.retrievals,  # a call that failed or added nothing still counts
         "clarification_event_count": sum(1 for event in state.events if event["action"] == "ask_clarification"),
         "loop_cap_hit": any(failure["code"] == "budget_exhausted" for failure in state.failures),
+        # A repaired ranking is still counted in invalid_action_count above; this says how many of those were used.
+        "repaired_ranking_count": sum(1 for entry in model if entry.get("repair")),
     }
 
 

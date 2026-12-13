@@ -24,10 +24,16 @@ short, but replacement values require agreement after benchmark review.
 Enable `agent.explanation_failure_policy: "template"` in an existing local real
 configuration; upstream's default is intentionally still `fail` for old callers.
 
-On a model timeout, the failed action stays recorded. Background recovery can reload
-the same checkpoint for later live requests within a bounded restart budget. The
-service does not substitute a mock model, alter a policy, or retry the failed
-recommendation automatically. Official exports with unresolved failed episodes
+On a model timeout, the failed action stays recorded. The next model call can
+reload the same checkpoint within the remaining episode/request deadline and
+bounded restart budget; this allows explanations after a timed-out ranking to
+wait for recovery without retrying ranking. Reload failure or deadline exhaustion
+keeps the labelled metadata-explanation fallback. Recovery duration/outcome is
+recorded in the call audit and latency. Background recovery for later requests
+remains available. The service does not substitute a mock model, alter the agent
+fallback policy, or retry the failed recommendation automatically. Previously
+completed provisional exports remain unchanged; new recovery behavior requires
+a new code/run identity. Official exports with unresolved failed episodes
 remain incomplete and are not presented as valid P2 results.
 
 The pushed f66d683 implementation passed GitHub CI, including its CPU Docker build
